@@ -2,7 +2,7 @@
 
 Resultado: la API corriendo en `https://reliant-platform-<sufijo>.azurewebsites.net` con MySQL en Azure, desplegada automáticamente desde GitHub (`main`) con GitHub Actions. La app ya está preparada: el perfil `prod` lee todo de variables de entorno y Hibernate crea el esquema al arrancar.
 
-Requisitos: cuenta Azure (Azure for Students), el repo `reliant-platform` en GitHub con `main` actualizado (release 1.0.0).
+Requisitos: cuenta Azure (Azure for Students), el repo `reliant-platform` en GitHub con `main` actualizado (release 1.1.0).
 
 ---
 

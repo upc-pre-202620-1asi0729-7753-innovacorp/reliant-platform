@@ -36,8 +36,9 @@ public class BearerAuthorizationRequestFilter extends OncePerRequestFilter {
                 String username = tokenService.getUsernameFromToken(token);
                 var userDetails = userDetailsService.loadUserByUsername(username);
                 SecurityContextHolder.getContext().setAuthentication(UsernamePasswordAuthenticationTokenBuilder.build(userDetails, request));
-            } else {
-                log.info("Token is not valid");
+            } else if (token != null) {
+                // Never log the token itself: it is a reusable credential. The outcome is enough to diagnose.
+                log.debug("Bearer token rejected");
             }
         } catch (Exception e) {
             log.error("Cannot set user authentication: {}", e.getMessage());

@@ -6,7 +6,6 @@ import com.innovacorp.reliant.platform.iam.domain.model.valueobjects.Organizatio
 import com.innovacorp.reliant.platform.iam.domain.model.valueobjects.Ruc;
 import com.innovacorp.reliant.platform.shared.domain.model.aggregates.AbstractDomainAggregateRoot;
 import lombok.Getter;
-import lombok.Setter;
 
 import java.util.Objects;
 
@@ -16,7 +15,6 @@ import java.util.Objects;
 @Getter
 public class Organization extends AbstractDomainAggregateRoot<Organization> {
 
-    @Setter
     private Long id;
     private final String legalName;
     private final Ruc ruc;
@@ -25,7 +23,7 @@ public class Organization extends AbstractDomainAggregateRoot<Organization> {
 
     public Organization(Long id, String legalName, Ruc ruc, OrganizationType organizationType, OrganizationStatus status) {
         if (legalName == null || legalName.isBlank()) {
-            throw new IllegalArgumentException("Organization legal name must not be blank");
+            throw new IllegalArgumentException("validation.organization.legal-name.blank");
         }
         this.id = id;
         this.legalName = legalName.trim();

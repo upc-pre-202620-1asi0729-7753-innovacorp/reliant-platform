@@ -15,6 +15,7 @@ The project is organized around bounded contexts plus a `shared` kernel, using a
 | Traceability | `traceability` | Customers, recovered components, recuperation orders |
 | Process Monitoring | `processmonitoring` | Spray sessions, passes, readings and band classification |
 | Fault Diagnosis | `faultdiagnosis` | Cause-effect rules and fault cases |
+| Billing | `billing` | Plan catalog and organization subscriptions |
 | Notifications | `notifications` | In-app notifications and email alerts |
 | Reporting | `reporting` | Report templates, user preferences, quality certificates |
 | Shared | `shared` | Auditable base classes, `Result`, error handling, OpenAPI, CORS |
@@ -30,10 +31,11 @@ All endpoints live under `/api/v1` and, except sign-up and sign-in, require a `B
 | Equipment | `POST/GET /hvof-systems`, `GET /hvof-systems/{id}`, `POST/GET /hvof-systems/{id}/subsystems`, `POST/GET /hvof-systems/{id}/controllers`, `POST/GET /recipes`, `GET /recipes/{id}`, `PATCH /recipes/{id}/publication` |
 | Traceability | `POST/GET/PUT /customers`, `POST/GET /components?customerId=`, `POST/GET /recuperations`, `PATCH /recuperations/{id}/completion` |
 | Process Monitoring | `POST/GET /spray-sessions`, `PATCH /spray-sessions/{id}/completion`, `PATCH /spray-sessions/{id}/abortion`, `POST/GET /spray-sessions/{id}/readings`, `GET /spray-sessions/{id}/deviations`, `POST /spray-sessions/{id}/passes` |
-| Fault Diagnosis | `GET /fault-rules` (seeds the FESA defaults), `POST/PUT /fault-rules`, `GET /fault-cases?spraySessionId=&status=`, `PATCH /fault-cases/{id}/acknowledgement`, `PATCH /fault-cases/{id}/resolution` |
+| Fault Diagnosis | `GET /fault-rules`, `POST /fault-rules/defaults` (restores the FESA defaults), `POST/PUT /fault-rules`, `GET /fault-cases?spraySessionId=&status=`, `PATCH /fault-cases/{id}/acknowledgement`, `PATCH /fault-cases/{id}/resolution` |
 | Reporting | `GET /report-templates` (seeds the standard templates), `POST/PUT /report-templates`, `PATCH /report-templates/{id}/status`, `POST/GET /generated-reports` |
+| Billing | `GET /plans`, `GET /plans/{id}`, `POST/GET /subscriptions`, `GET /subscriptions/{id}` |
 
-Out-of-band readings raise a domain event that opens a fault case with the probable cause and recommended action of the matching rule. Interactive API docs: Swagger UI at `/swagger-ui.html`.
+Out-of-band readings raise a domain event that opens a fault case with the probable cause and recommended action of the matching rule. Contexts integrate through integration events (`<context>.interfaces.events`) and query-only ACL facades (`<context>.interfaces.acl`); see ADR-0012. Interactive API docs: Swagger UI at `/swagger-ui.html`.
 
 ## Technologies
 - Java 21 (compiles with JDK 21 or newer) and Spring Boot 4
@@ -52,23 +54,43 @@ Out-of-band readings raise a domain event that opens a fault case with the proba
 - MySQL 8.4+ running locally
 
 ## Environment variables
-The application resolves the active profile and database credentials from the environment. Set the following before running locally:
+Both profiles read the same variables; `dev` defaults every one of them so a fresh clone runs against a local MySQL with nothing to set:
 
-| Variable | Description |
-|---|---|
-| `SPRING_PROFILES_ACTIVE` | Active Spring profile (`dev` locally) |
-| `DATABASE_USER` | MySQL username |
-| `DATABASE_PASSWORD` | MySQL password |
+| Variable | `dev` default | Description |
+|---|---|---|
+| `SPRING_PROFILES_ACTIVE` | `dev` (via `spring.profiles.default`) | Active Spring profile |
+| `DATABASE_URL` | `localhost` | MySQL host |
+| `DATABASE_PORT` | `3306` | MySQL port |
+| `DATABASE_NAME` | `reliant-os` | Database (created on first start in `dev`) |
+| `DATABASE_USER` | `reliant` | MySQL username |
+| `DATABASE_PASSWORD` | `reliant` | MySQL password |
+| `PORT` | `8080` | HTTP port |
+| `JWT_SECRET` | *(from `application.properties`)* | HMAC-SHA256 signing key, 32+ characters; required in `prod` |
+| `CORS_ALLOWED_ORIGINS` | `http://localhost:4200` | Comma-separated origins of the web application; required in `prod` |
 
-Production (`SPRING_PROFILES_ACTIVE=prod`) reads `DATABASE_URL`, `DATABASE_PORT`, `DATABASE_NAME`, `DATABASE_USER`, `DATABASE_PASSWORD`, `JWT_SECRET` (32+ characters), `CORS_ALLOWED_ORIGINS` and `PORT` (see `application-prod.properties`). The schema is created on startup. Deployment on Azure App Service is described in [`docs/azure-deployment.md`](docs/azure-deployment.md).
+Production (`SPRING_PROFILES_ACTIVE=prod`) requires every variable from the environment (see `application-prod.properties`). The schema is created on startup. Deployment on Azure App Service is described in [`docs/azure-deployment.md`](docs/azure-deployment.md).
 
 ## Spring profiles
 
 | Profile | Usage |
 |---|---|
-| *(default)* | Uses `localhost:3306` with SSL enabled; SQL logging off |
-| `dev` | Uses `localhost:3306` with SSL disabled; SQL logging on; creates the `reliant-os` database if missing |
-| `prod` | Builds the JDBC URL from env vars; SSL required; schema updated on startup |
+| `dev` *(default)* | Local MySQL with SSL disabled; SQL logging on; creates the `reliant-os` database if missing |
+| `prod` | Every variable required from the environment; SSL required; SQL logging off; trusts the reverse proxy's `X-Forwarded-*` headers (Azure App Service) |
+
+## Running with Docker
+The multi-stage [`Dockerfile`](Dockerfile) builds the jar with the Maven wrapper and runs it on a JRE image. Two compose files cover the local deployment:
+
+| Compose file | What it does |
+|---|---|
+| `docker-compose.container-db.yml` | Starts MySQL 8.4 in a container (host port `3307`) and the API on `8080` with `SPRING_PROFILES_ACTIVE=dev` |
+| `docker-compose.host-docker-internal.yml` | Only the API, pointing at the MySQL already installed on your computer (`host.docker.internal`) |
+| `docker-compose.prod.yml` | Builds the production image (`reliant-platform:1.1.0`) and runs it with every variable taken from your environment, to verify the exact image against the Azure database before a deploy |
+
+```bash
+docker compose -f docker-compose.container-db.yml up --build
+# ... Swagger UI at http://localhost:8080/swagger-ui/index.html
+docker compose -f docker-compose.container-db.yml down -v
+```
 
 ## Architecture notes
 - `<context>.application.commandservices` and `<context>.application.queryservices` define the application-layer service contracts
@@ -90,7 +112,7 @@ Production (`SPRING_PROFILES_ACTIVE=prod`) reads `DATABASE_URL`, `DATABASE_PORT`
    git clone https://github.com/upc-pre-202620-1asi0729-7753-innovacorp/reliant-platform.git
    cd reliant-platform
    ```
-2. Set the `SPRING_PROFILES_ACTIVE`, `DATABASE_USER`, and `DATABASE_PASSWORD` environment variables.
+2. Have MySQL running locally with a `reliant`/`reliant` user (or export `DATABASE_USER`/`DATABASE_PASSWORD` for yours).
 3. Build the project:
    ```bash
    ./mvnw clean install
@@ -100,13 +122,13 @@ Production (`SPRING_PROFILES_ACTIVE=prod`) reads `DATABASE_URL`, `DATABASE_PORT`
    ./mvnw spring-boot:run
    ```
 5. Access the API:
-    - Swagger UI: `http://localhost:8080/swagger-ui.html`
-    - Or send requests directly, for example:
-      ```bash
-      curl -X POST http://localhost:8080/api/v1/hvof-systems \
-           -H "Content-Type: application/json" \
-           -d '{"organizationId": 1, "code": "HVOF-01", "serialNumber": "JP5000-2019-0421", "systemManufacturer": "Praxair", "systemModel": "JP-5000", "fuelType": "KEROSENE"}'
-      ```
+   - Swagger UI: `http://localhost:8080/swagger-ui.html`
+   - Or send requests directly, for example:
+     ```bash
+     curl -X POST http://localhost:8080/api/v1/hvof-systems \
+          -H "Content-Type: application/json" \
+          -d '{"organizationId": 1, "code": "HVOF-01", "serialNumber": "JP5000-2019-0421", "systemManufacturer": "Praxair", "systemModel": "JP-5000", "fuelType": "KEROSENE"}'
+     ```
 
 ## Web application
 The Angular client that consumes this API lives in [`reliant-webapp`](https://github.com/upc-pre-202620-1asi0729-7753-innovacorp/reliant-webapp).
