@@ -15,6 +15,7 @@ The project is organized around bounded contexts plus a `shared` kernel, using a
 | Traceability | `traceability` | Customers, recovered components, recuperation orders |
 | Process Monitoring | `processmonitoring` | Spray sessions, passes, readings and band classification |
 | Fault Diagnosis | `faultdiagnosis` | Cause-effect rules and fault cases |
+| Billing | `billing` | Plan catalog and organization subscriptions |
 | Notifications | `notifications` | In-app notifications and email alerts |
 | Reporting | `reporting` | Report templates, user preferences, quality certificates |
 | Shared | `shared` | Auditable base classes, `Result`, error handling, OpenAPI, CORS |
@@ -30,10 +31,11 @@ All endpoints live under `/api/v1` and, except sign-up and sign-in, require a `B
 | Equipment | `POST/GET /hvof-systems`, `GET /hvof-systems/{id}`, `POST/GET /hvof-systems/{id}/subsystems`, `POST/GET /hvof-systems/{id}/controllers`, `POST/GET /recipes`, `GET /recipes/{id}`, `PATCH /recipes/{id}/publication` |
 | Traceability | `POST/GET/PUT /customers`, `POST/GET /components?customerId=`, `POST/GET /recuperations`, `PATCH /recuperations/{id}/completion` |
 | Process Monitoring | `POST/GET /spray-sessions`, `PATCH /spray-sessions/{id}/completion`, `PATCH /spray-sessions/{id}/abortion`, `POST/GET /spray-sessions/{id}/readings`, `GET /spray-sessions/{id}/deviations`, `POST /spray-sessions/{id}/passes` |
-| Fault Diagnosis | `GET /fault-rules` (seeds the FESA defaults), `POST/PUT /fault-rules`, `GET /fault-cases?spraySessionId=&status=`, `PATCH /fault-cases/{id}/acknowledgement`, `PATCH /fault-cases/{id}/resolution` |
+| Fault Diagnosis | `GET /fault-rules`, `POST /fault-rules/defaults` (restores the FESA defaults), `POST/PUT /fault-rules`, `GET /fault-cases?spraySessionId=&status=`, `PATCH /fault-cases/{id}/acknowledgement`, `PATCH /fault-cases/{id}/resolution` |
 | Reporting | `GET /report-templates` (seeds the standard templates), `POST/PUT /report-templates`, `PATCH /report-templates/{id}/status`, `POST/GET /generated-reports` |
+| Billing | `GET /plans`, `GET /plans/{id}`, `POST/GET /subscriptions`, `GET /subscriptions/{id}` |
 
-Out-of-band readings raise a domain event that opens a fault case with the probable cause and recommended action of the matching rule. Interactive API docs: Swagger UI at `/swagger-ui.html`.
+Out-of-band readings raise a domain event that opens a fault case with the probable cause and recommended action of the matching rule. Contexts integrate through integration events (`<context>.interfaces.events`) and query-only ACL facades (`<context>.interfaces.acl`); see ADR-0012. Interactive API docs: Swagger UI at `/swagger-ui.html`.
 
 ## Technologies
 - Java 21 (compiles with JDK 21 or newer) and Spring Boot 4
