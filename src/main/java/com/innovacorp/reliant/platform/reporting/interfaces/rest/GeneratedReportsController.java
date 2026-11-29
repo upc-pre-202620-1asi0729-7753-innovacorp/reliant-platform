@@ -3,6 +3,7 @@ package com.innovacorp.reliant.platform.reporting.interfaces.rest;
 import com.innovacorp.reliant.platform.reporting.application.commandservices.GeneratedReportCommandService;
 import com.innovacorp.reliant.platform.reporting.application.queryservices.GeneratedReportQueryService;
 import com.innovacorp.reliant.platform.reporting.domain.model.queries.GetAllGeneratedReportsByOrganizationIdQuery;
+import com.innovacorp.reliant.platform.reporting.domain.model.queries.GetAllGeneratedReportsVisibleToAssetOwnerQuery;
 import com.innovacorp.reliant.platform.reporting.domain.model.queries.GetGeneratedReportByIdQuery;
 import com.innovacorp.reliant.platform.reporting.domain.model.valueobjects.ReportSubjectType;
 import com.innovacorp.reliant.platform.reporting.interfaces.rest.resources.GeneratedReportResource;
@@ -47,16 +48,25 @@ public class GeneratedReportsController {
     }
 
     @GetMapping
-    @Operation(summary = "Get the generated reports of the authenticated organization", description = "Optional filters by subjectType (spray_session | recuperation) and subjectId.", security = @SecurityRequirement(name = "bearerAuth"))
+    @Operation(summary = "Get the generated reports visible to the authenticated organization",
+            description = "Supplier: its own reports, with optional filters by subjectType (spray_session | recuperation) and subjectId. "
+                    + "Asset owner: the certificates and session reports its suppliers generated about its components (US41), with optional componentId; "
+                    + "only the report metadata is exposed, never the supplier's recipe or raw telemetry.",
+            security = @SecurityRequirement(name = "bearerAuth"))
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Reports retrieved", content = @Content(schema = @Schema(implementation = GeneratedReportResource.class)))
     })
     public ResponseEntity<List<GeneratedReportResource>> getAllGeneratedReports(@RequestParam(required = false) String subjectType,
                                                                                 @RequestParam(required = false) Long subjectId,
+                                                                                @RequestParam(required = false) Long componentId,
                                                                                 @RequestHeader(value = "Accept-Language", required = false) String acceptLanguage) {
-        var organizationId = currentUserProvider.current().organizationId();
+        var currentUser = currentUserProvider.current();
+        if (currentUser.isAssetOwner()) {
+            var visible = queryService.handle(new GetAllGeneratedReportsVisibleToAssetOwnerQuery(currentUser.organizationId(), componentId));
+            return ResponseEntity.ok(visible.stream().map(GeneratedReportResourceFromEntityAssembler::toResourceFromEntity).toList());
+        }
         ReportSubjectType type = subjectType == null || subjectType.isBlank() ? null : ReportSubjectType.fromString(subjectType);
-        var reports = queryService.handle(new GetAllGeneratedReportsByOrganizationIdQuery(new OrganizationId(organizationId), type, subjectId));
+        var reports = queryService.handle(new GetAllGeneratedReportsByOrganizationIdQuery(new OrganizationId(currentUser.organizationId()), type, subjectId));
         return ResponseEntity.ok(reports.stream().map(GeneratedReportResourceFromEntityAssembler::toResourceFromEntity).toList());
     }
 

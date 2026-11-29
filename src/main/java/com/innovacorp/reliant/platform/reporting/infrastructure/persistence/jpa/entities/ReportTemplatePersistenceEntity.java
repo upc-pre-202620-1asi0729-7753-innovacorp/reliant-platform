@@ -4,6 +4,7 @@ import com.innovacorp.reliant.platform.reporting.domain.model.valueobjects.PageO
 import com.innovacorp.reliant.platform.reporting.domain.model.valueobjects.PageSize;
 import com.innovacorp.reliant.platform.reporting.domain.model.valueobjects.ReportKind;
 import com.innovacorp.reliant.platform.reporting.domain.model.valueobjects.TemplateStatus;
+import com.innovacorp.reliant.platform.reporting.domain.model.valueobjects.TemplateVisibility;
 import com.innovacorp.reliant.platform.shared.domain.model.valueobjects.OrganizationId;
 import com.innovacorp.reliant.platform.shared.infrastructure.persistence.jpa.converters.OrganizationIdPersistenceConverter;
 import com.innovacorp.reliant.platform.shared.infrastructure.persistence.jpa.entities.AuditableAbstractPersistenceEntity;
@@ -72,4 +73,14 @@ public class ReportTemplatePersistenceEntity extends AuditableAbstractPersistenc
     @OneToMany(mappedBy = "template", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.EAGER)
     @OrderBy("sectionOrder asc")
     private List<ReportSectionPersistenceEntity> sections = new ArrayList<>();
+
+    /** Nullable so the column can be added to existing tables; null reads as ORGANIZATION. */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "visibility", length = 20)
+    private TemplateVisibility visibility;
+
+    @ElementCollection(fetch = FetchType.EAGER)
+    @CollectionTable(name = "report_template_shared_users", joinColumns = @JoinColumn(name = "report_template_id"))
+    @Column(name = "user_id", nullable = false)
+    private List<Long> sharedWithUserIds = new ArrayList<>();
 }

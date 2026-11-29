@@ -22,4 +22,7 @@ public interface GeneratedReportPersistenceRepository extends JpaRepository<Gene
     List<GeneratedReportPersistenceEntity> findAllByOrganizationId(@Param("organizationId") OrganizationId organizationId,
                                                                    @Param("subjectType") ReportSubjectType subjectType,
                                                                    @Param("subjectId") Long subjectId);
+
+    @Query("select r from GeneratedReportPersistenceEntity r where r.subjectType = :subjectType and r.subjectId in :subjectIds order by r.generatedAt desc")
+    List<GeneratedReportPersistenceEntity> findAllBySubjectTypeAndSubjectIdIn(@Param("subjectType") ReportSubjectType subjectType, @Param("subjectIds") List<Long> subjectIds);
 }

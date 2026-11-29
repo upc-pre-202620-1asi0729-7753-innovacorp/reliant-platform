@@ -10,6 +10,7 @@ import com.innovacorp.reliant.platform.shared.domain.model.aggregates.AbstractDo
 import com.innovacorp.reliant.platform.shared.domain.model.valueobjects.OrganizationId;
 import lombok.Getter;
 
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
@@ -36,6 +37,8 @@ public class ReportTemplate extends AbstractDomainAggregateRoot<ReportTemplate> 
     private boolean defaultForKind;
     private TemplateStatus status;
     private List<ReportSection> sections;
+    private TemplateVisibility visibility = TemplateVisibility.ORGANIZATION;
+    private List<Long> sharedWithUserIds = new ArrayList<>();
 
     private ReportTemplate(Long id, OrganizationId organizationId, Long ownerUserId, ReportKind reportKind, TemplateStatus status) {
         this.id = id;
@@ -68,6 +71,37 @@ public class ReportTemplate extends AbstractDomainAggregateRoot<ReportTemplate> 
         template.defaultForKind = defaultForKind;
         template.sections = sections == null ? List.of() : sections.stream().sorted(Comparator.comparingInt(ReportSection::getSectionOrder)).toList();
         return template;
+    }
+
+    public static ReportTemplate reconstitute(Long id, OrganizationId organizationId, Long ownerUserId, ReportKind reportKind, String name, String description,
+                                              HexColor primaryColor, HexColor secondaryColor, String headerText, String footerText, PageSize pageSize,
+                                              PageOrientation orientation, boolean showSignatureBlock, boolean defaultForKind, TemplateStatus status,
+                                              List<ReportSection> sections, TemplateVisibility visibility, List<Long> sharedWithUserIds) {
+        var template = reconstitute(id, organizationId, ownerUserId, reportKind, name, description, primaryColor, secondaryColor, headerText, footerText,
+                pageSize, orientation, showSignatureBlock, defaultForKind, status, sections);
+        template.visibility = visibility == null ? TemplateVisibility.ORGANIZATION : visibility;
+        template.sharedWithUserIds = new ArrayList<>(sharedWithUserIds == null ? List.of() : sharedWithUserIds);
+        return template;
+    }
+
+    /** US61: only the owner changes who can use the template. */
+    public void share(Long requestingUserId, TemplateVisibility visibility, List<Long> sharedWithUserIds) {
+        if (!isOwnedByUser(requestingUserId)) throw new IllegalStateException("Only the owner of the template can change its visibility");
+        this.visibility = Objects.requireNonNull(visibility, "visibility must not be null");
+        this.sharedWithUserIds = visibility == TemplateVisibility.SHARED
+                ? new ArrayList<>((sharedWithUserIds == null ? List.<Long>of() : sharedWithUserIds).stream().filter(Objects::nonNull).distinct().toList())
+                : new ArrayList<>();
+    }
+
+    public boolean isOwnedByUser(Long userId) { return ownerUserId.equals(userId); }
+
+    /** US61: who may generate reports with the template inside the owning organization. */
+    public boolean isUsableBy(Long userId) {
+        return switch (visibility) {
+            case ORGANIZATION -> true;
+            case PRIVATE -> isOwnedByUser(userId);
+            case SHARED -> isOwnedByUser(userId) || sharedWithUserIds.contains(userId);
+        };
     }
 
     /** Called by the repository once the id is known, so the event carries it. */
