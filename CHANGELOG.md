@@ -2,6 +2,10 @@
 
 All notable changes to the Reliant Platform are documented in this file. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [2.1.1] - 2026-11-29
+### Fixed
+- Compilation of the 2.1.0 release: `FaultCase` recurrence fields, the `AudienceResult` factory that clashed with its record accessor, and the `CustomerRepository` dependency of `RecoveredComponentQueryServiceImpl`.
+
 ## [2.1.0] - 2026-11-29
 ### Added
 - Notifications bounded context: `Alert` aggregate raised from integration events (parameter deviations, critical fault cases, recurring patterns, recipe mismatches, unassigned sessions, premature failures), `GET /api/v1/alerts?status=&severity=`, `GET /api/v1/alerts/{id}`, `PATCH /api/v1/alerts/{id}/attention`, deduplication of pending alerts, scheduled escalation of unattended CRITICAL alerts and e-mail delivery through Mailchimp Transactional with the alert kept in the platform when the e-mail fails.

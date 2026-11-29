@@ -52,7 +52,7 @@ public class MailchimpAudienceService implements NewsletterAudienceService {
         } catch (RestClientResponseException e) {
             var responseBody = e.getResponseBodyAsString();
             if (e.getStatusCode().value() == 400 && responseBody.contains("Member Exists")) {
-                return AudienceResult.alreadySubscribed();
+                return AudienceResult.alreadyPresent();
             }
             if (e.getStatusCode().is4xxClientError()) {
                 LOGGER.warn("Mailchimp rejected {}: {}", email, responseBody);
