@@ -187,3 +187,109 @@ organización por parámetro. Al registrarse una organización, Billing reaccion
 - `GET /api/v1/plans`, `GET /api/v1/plans/{id}`, `GET/POST /api/v1/subscriptions`, `GET /api/v1/subscriptions/{id}`.
 - No hay pasarela de pago: la suscripción registra el contrato, no el cobro.
 - La expiración por fecha queda como regla de lectura (`endDate`); un proceso programado podrá marcar `EXPIRED` más adelante.
+
+
+## ADR-0015: Notifications como bounded context propio alimentado solo por eventos de integración
+
+**Estado:** Aceptado
+
+### Contexto
+US31–US34 piden alertas in-app y por correo para desviaciones, fallas críticas, patrones recurrentes,
+recetas incoherentes, sesiones sin asignar y fallas prematuras, con atención, escalamiento y preferencias
+por usuario. Esas situaciones nacen en cinco contextos distintos; ninguno debe conocer el canal de entrega.
+
+### Decisión
+Se añade el contexto `notifications` con el agregado `Alert`. Cada contexto origen publica un evento de
+integración (`OutOfBandReadingDetectedIntegrationEvent`, `FaultCaseOpenedIntegrationEvent`,
+`RecurringFaultPatternDetectedIntegrationEvent`, `RecipeMismatchDetectedIntegrationEvent`,
+`UnassignedSpraySessionOpenedIntegrationEvent`, `PrematureFailureDetectedIntegrationEvent`) y un handler
+en `notifications.application.internal.eventhandlers` lo traduce a `RaiseAlertCommand`. Una `dedupeKey`
+evita repetir una alerta pendiente por la misma causa. Los destinatarios de correo se resuelven con
+`IamContextFacade.fetchEmailAlertRecipients(organizationId, severity)` (preferencias del usuario) y el
+envío sale por `EmailAlertSender` (`MailchimpTransactionalEmailAlertSender`); si el correo falla la
+alerta queda `emailDeliveryStatus=FAILED` pero visible en el platform. `OverdueAlertEscalationJob`
+(`@Scheduled`) marca `ESCALATED` las CRITICAL no atendidas en `notifications.escalation-minutes`.
+
+### Consecuencias
+- `GET /api/v1/alerts`, `GET /api/v1/alerts/{id}`, `PATCH /api/v1/alerts/{id}/attention`.
+- Mailchimp es un detalle de infraestructura detrás de dos puertos (`EmailAlertSender`, `MailchimpAudienceService`); sin claves el platform sigue operativo.
+- `POST /api/v1/newsletter/subscriptions` es el único endpoint anónimo además de sign-up/sign-in.
+
+## ADR-0016: Ingesta de telemetría por sistema HVOF y sesiones UNASSIGNED
+
+**Estado:** Aceptado
+
+### Contexto
+El controlador no sabe qué recuperación se está procesando: envía lecturas del sistema (US52, US57). La
+versión 2.0.0 solo aceptaba lecturas contra una sesión ya creada por el operador.
+
+### Decisión
+`POST /api/v1/hvof-systems/{id}/readings` recibe el lote crudo (tag, valor, reloj del PLC). El servicio
+localiza la sesión ACTIVE del sistema; si no existe abre una sesión `UNASSIGNED` (operador = usuario que
+ingesta) y publica `UnassignedSpraySessionOpenedIntegrationEvent`. El lote se resuelve con el mapeo de
+tags confirmado (ADR-0017): lecturas analógicas se clasifican por banda, `RECIPE_NUMBER` se compara con la
+receta de la sesión (`RecipeVerification`), `SPRAY_ACTIVE` abre y cierra pasadas por flanco y los
+parámetros derivados de la receta se calculan por lote. `PATCH /api/v1/spray-sessions/{id}/assignment`
+pasa la sesión a ACTIVE congelando las bandas de la receta elegida. El sistema debe estar ACTIVE
+(`HvofSystemStatus`) para aceptar telemetría.
+
+### Consecuencias
+- `recuperation_id` de `spray_sessions` sigue NOT NULL: el converter persiste el centinela `0` para UNASSIGNED.
+- Lecturas sin mapeo se guardan `mappingPending=true` y no generan desviaciones.
+- El simulador `tools/telemetry-simulator` reemplaza al PLC en desarrollo y demos.
+
+## ADR-0017: Catálogo de tags del controlador con roles propuestos y mapeo confirmado por el usuario
+
+**Estado:** Aceptado
+
+### Contexto
+US10, US11, TS05 y TS06: importar los tags exportados del controlador, normalizar tipos y asociarlos a
+subsistemas y parámetros del proceso sin que el usuario escriba cada uno a mano.
+
+### Decisión
+`ControllerTag` es entidad hija de `Controller` (tabla `controller_tags`). La importación normaliza el
+tipo del fabricante a `CanonicalDataType` y propone `TagRole` por nombre y tipo (`recipe` →
+`RECIPE_NUMBER`, booleanos con `spray/gun/fire` → `SPRAY_ACTIVE`, numéricos → `ANALOG_READING`). El
+usuario confirma con `PATCH .../tags/{tagId}/mapping`: una lectura analógica exige parámetro y unidad y
+dos tags del mismo controlador no pueden alimentar el mismo parámetro.
+
+### Consecuencias
+- Importar dos veces es idempotente por nombre de tag (sin distinguir mayúsculas).
+- El mapeo es la única fuente que usa Process Monitoring para interpretar la telemetría (vía `EquipmentContextFacade`).
+
+## ADR-0018: Devoluciones de campo y cumplimiento PCR en Traceability
+
+**Estado:** Aceptado
+
+### Contexto
+US39–US43 y TS15/TS16: registrar cuándo vuelve un componente del campo, cuántas horas sirvió frente al
+objetivo PCR y agrupar el cumplimiento por proveedor, modelo de máquina y tipo de componente; US49 y
+TS18 piden la vista consolidada del asset owner y el historial del componente.
+
+### Decisión
+`FieldReturn` es agregado propio de `traceability` ligado a `RecoveredComponent` y a la recuperación que
+lo entregó; `serviceLifeHours = hourmeterAtReturn − hourmeterAtDelivery` y `PcrOutcome.evaluate` lo
+compara con el objetivo. Una falla prematura publica `PrematureFailureDetectedEvent` con las sesiones de
+rociado de origen (US43). `GET /api/v1/pcr-compliance` agrega en memoria sobre el repositorio del
+contexto; `GET /api/v1/components` resuelve, para un asset owner, los componentes de todos los proveedores
+que le han entregado y `GET /components/{id}/history` encadena recuperaciones, sesiones y devoluciones.
+
+### Consecuencias
+- Reporting consulta `TraceabilityContextFacade` para filtrar certificados por componente (`?componentId=`).
+- Los asset owners siguen sin ver datos de proceso de otros clientes: las fachadas filtran por su organización.
+
+## ADR-0019: Visibilidad de plantillas de reporte
+
+**Estado:** Aceptado
+
+### Contexto
+US61: una plantilla debe poder ser privada, de toda la organización o compartida con usuarios concretos.
+
+### Decisión
+`ReportTemplate` incorpora `TemplateVisibility` y `sharedWithUserIds` (tabla `report_template_shared_users`).
+Solo el dueño cambia la visibilidad (`PATCH /report-templates/{id}/sharing`) y `isUsableBy(userId)` decide
+quién la ve y quién puede generar reportes con ella. Las plantillas sembradas son `ORGANIZATION`.
+
+### Consecuencias
+- `ReportTemplateResource` expone `visibility`, `sharedWithUserIds` y `editable`.
+- Un `POST /generated-reports` con una plantilla ajena no usable responde `403 ACCESS_FORBIDDEN`.

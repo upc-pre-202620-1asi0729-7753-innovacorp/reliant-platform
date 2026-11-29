@@ -3,7 +3,7 @@
 # docker compose -f docker-compose.prod.yml build --no-cache && docker compose -f docker-compose.prod.yml up
 services:
   api:
-    image: reliant-platform:1.1.0
+    image: reliant-platform:2.1.0
     build:
       context: .
       dockerfile: Dockerfile
