@@ -1,6 +1,7 @@
 package com.innovacorp.reliant.platform.faultdiagnosis.domain.model.aggregates;
 
 import com.innovacorp.reliant.platform.faultdiagnosis.domain.model.events.FaultCaseOpenedEvent;
+import com.innovacorp.reliant.platform.faultdiagnosis.domain.model.events.RecurringFaultPatternDetectedEvent;
 import com.innovacorp.reliant.platform.faultdiagnosis.domain.model.valueobjects.*;
 import com.innovacorp.reliant.platform.shared.domain.model.aggregates.AbstractDomainAggregateRoot;
 import com.innovacorp.reliant.platform.shared.domain.model.valueobjects.OrganizationId;
@@ -60,6 +61,23 @@ public class FaultCase extends AbstractDomainAggregateRoot<FaultCase> {
                 rule.getProbableCause(), rule.getRecommendedAction(), FaultCaseStatus.OPEN, null, null, null, null, null);
     }
 
+    /**
+     * Marks the case as the one that reached the recurrence threshold (US29): {@code occurrences} cases of the same
+     * HVOF system, parameter and band within {@code periodDays}, this one included. Called before the first save.
+     */
+    public FaultCase markRecurring(int occurrences, int periodDays) {
+        this.recurring = true;
+        this.occurrencesInPeriod = occurrences;
+        this.recurrencePeriodDays = periodDays;
+        return this;
+    }
+
+    public FaultCase withOccurrences(int occurrences, int periodDays) {
+        this.occurrencesInPeriod = occurrences;
+        this.recurrencePeriodDays = periodDays;
+        return this;
+    }
+
     public static FaultCase reconstitute(Long id, OrganizationId organizationId, SpraySessionId spraySessionId, HvofSystemId hvofSystemId, String parameter, FaultBand band,
                                          double value, long epochMillis, String probableCause, String recommendedAction, FaultCaseStatus status,
                                          UserId acknowledgedBy, Date acknowledgedAt, UserId resolvedBy, Date resolvedAt, String resolutionNotes) {
@@ -67,8 +85,25 @@ public class FaultCase extends AbstractDomainAggregateRoot<FaultCase> {
                 acknowledgedBy, acknowledgedAt, resolvedBy, resolvedAt, resolutionNotes);
     }
 
+    public static FaultCase reconstitute(Long id, OrganizationId organizationId, SpraySessionId spraySessionId, HvofSystemId hvofSystemId, String parameter, FaultBand band,
+                                         double value, long epochMillis, String probableCause, String recommendedAction, FaultCaseStatus status,
+                                         UserId acknowledgedBy, Date acknowledgedAt, UserId resolvedBy, Date resolvedAt, String resolutionNotes,
+                                         Boolean recurring, Integer occurrencesInPeriod, Integer recurrencePeriodDays) {
+        var faultCase = reconstitute(id, organizationId, spraySessionId, hvofSystemId, parameter, band, value, epochMillis, probableCause, recommendedAction, status,
+                acknowledgedBy, acknowledgedAt, resolvedBy, resolvedAt, resolutionNotes);
+        faultCase.recurring = Boolean.TRUE.equals(recurring);
+        faultCase.occurrencesInPeriod = occurrencesInPeriod == null ? 0 : occurrencesInPeriod;
+        faultCase.recurrencePeriodDays = recurrencePeriodDays == null ? 0 : recurrencePeriodDays;
+        return faultCase;
+    }
+
     public void onOpened() {
-        registerDomainEvent(new FaultCaseOpenedEvent(id, organizationId.organizationId(), spraySessionId.spraySessionId(), parameter, band.name(), probableCause));
+        registerDomainEvent(new FaultCaseOpenedEvent(id, organizationId.organizationId(), spraySessionId.spraySessionId(), hvofSystemId.hvofSystemId(), parameter,
+                band.name(), value, epochMillis, probableCause, recommendedAction, recurring, occurrencesInPeriod));
+        if (recurring) {
+            registerDomainEvent(new RecurringFaultPatternDetectedEvent(id, organizationId.organizationId(), hvofSystemId.hvofSystemId(), parameter, band.name(),
+                    occurrencesInPeriod, recurrencePeriodDays));
+        }
     }
 
     public void acknowledge(UserId userId) {

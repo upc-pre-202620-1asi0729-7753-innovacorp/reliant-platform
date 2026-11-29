@@ -6,6 +6,9 @@ import com.innovacorp.reliant.platform.faultdiagnosis.domain.model.commands.Ackn
 import com.innovacorp.reliant.platform.faultdiagnosis.domain.model.commands.ResolveFaultCaseCommand;
 import com.innovacorp.reliant.platform.faultdiagnosis.domain.model.queries.GetAllFaultCasesByOrganizationIdQuery;
 import com.innovacorp.reliant.platform.faultdiagnosis.domain.model.queries.GetFaultCaseByIdQuery;
+import com.innovacorp.reliant.platform.faultdiagnosis.interfaces.rest.resources.FaultFrequencyEntryResource;
+import com.innovacorp.reliant.platform.faultdiagnosis.domain.model.queries.GetRecurringPatternsQuery;
+import com.innovacorp.reliant.platform.faultdiagnosis.domain.model.queries.GetFaultFrequencyQuery;
 import com.innovacorp.reliant.platform.faultdiagnosis.domain.model.valueobjects.FaultCaseStatus;
 import com.innovacorp.reliant.platform.faultdiagnosis.domain.model.valueobjects.SpraySessionId;
 import com.innovacorp.reliant.platform.faultdiagnosis.interfaces.rest.resources.FaultCaseResource;
@@ -63,6 +66,41 @@ public class FaultCasesController {
         } catch (IllegalArgumentException e) {
             return ProblemDetailFromApplicationErrorAssembler.toResponseFromApplicationError(ApplicationError.validationError("status", e.getMessage()));
         }
+    }
+
+    @GetMapping("/frequency")
+    @Operation(summary = "Get the fault frequency report",
+            description = "Number of cases per HVOF system, parameter and band in the period, most frequent first, with the ids of the cases of each group (US38). "
+                    + "from/to are epoch milliseconds; both optional.",
+            security = @SecurityRequirement(name = "bearerAuth"))
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "200", description = "Report computed", content = @Content(schema = @Schema(implementation = FaultFrequencyEntryResource.class)))
+    })
+    public ResponseEntity<List<FaultFrequencyEntryResource>> getFaultFrequency(@RequestParam(required = false) Long from,
+                                                                              @RequestParam(required = false) Long to,
+                                                                              @RequestHeader(value = "Accept-Language", required = false) String acceptLanguage) {
+        var organizationId = new OrganizationId(currentUserProvider.current().organizationId());
+        var entries = queryService.handle(new GetFaultFrequencyQuery(organizationId, from, to));
+        return ResponseEntity.ok(entries.stream().map(FaultCasesController::toResource).toList());
+    }
+
+    @GetMapping("/recurring-patterns")
+    @Operation(summary = "Get the recurring fault patterns",
+            description = "Groups (HVOF system, parameter, band) with at least `threshold` cases in the last `days` days (US29). Defaults: 3 cases in 30 days.",
+            security = @SecurityRequirement(name = "bearerAuth"))
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "200", description = "Patterns computed", content = @Content(schema = @Schema(implementation = FaultFrequencyEntryResource.class)))
+    })
+    public ResponseEntity<List<FaultFrequencyEntryResource>> getRecurringPatterns(@RequestParam(required = false, defaultValue = "30") int days,
+                                                                                 @RequestParam(required = false, defaultValue = "3") int threshold,
+                                                                                 @RequestHeader(value = "Accept-Language", required = false) String acceptLanguage) {
+        var organizationId = new OrganizationId(currentUserProvider.current().organizationId());
+        var entries = queryService.handle(new GetRecurringPatternsQuery(organizationId, days, threshold));
+        return ResponseEntity.ok(entries.stream().map(FaultCasesController::toResource).toList());
+    }
+
+    private static FaultFrequencyEntryResource toResource(FaultCaseQueryService.FaultFrequencyEntry e) {
+        return new FaultFrequencyEntryResource(e.hvofSystemId(), e.parameter(), e.band(), e.cases(), e.openCases(), e.lastEpochMillis(), e.recurring(), e.faultCaseIds());
     }
 
     @GetMapping("/{faultCaseId}")
