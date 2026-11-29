@@ -91,7 +91,7 @@ The multi-stage [`Dockerfile`](Dockerfile) builds the jar with the Maven wrapper
 |---|---|
 | `docker-compose.container-db.yml` | Starts MySQL 8.4 in a container (host port `3307`) and the API on `8080` with `SPRING_PROFILES_ACTIVE=dev` |
 | `docker-compose.host-docker-internal.yml` | Only the API, pointing at the MySQL already installed on your computer (`host.docker.internal`) |
-| `docker-compose.prod.yml` | Builds the production image (`reliant-platform:2.1.0`) and runs it with every variable taken from your environment, to verify the exact image against the Azure database before a deploy |
+| `docker-compose.prod.yml` | Builds the production image (`reliant-platform:2.1.1`) and runs it with every variable taken from your environment, to verify the exact image against the Azure database before a deploy |
 
 ```bash
 docker compose -f docker-compose.container-db.yml up --build
