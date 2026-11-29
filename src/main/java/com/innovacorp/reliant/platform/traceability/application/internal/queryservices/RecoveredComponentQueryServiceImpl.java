@@ -18,9 +18,11 @@ import java.util.Optional;
 @Service
 public class RecoveredComponentQueryServiceImpl implements RecoveredComponentQueryService {
     private final RecoveredComponentRepository componentRepository;
+    private final CustomerRepository customerRepository;
 
-    public RecoveredComponentQueryServiceImpl(RecoveredComponentRepository componentRepository) {
+    public RecoveredComponentQueryServiceImpl(RecoveredComponentRepository componentRepository, CustomerRepository customerRepository) {
         this.componentRepository = componentRepository;
+        this.customerRepository = customerRepository;
     }
 
     @Override

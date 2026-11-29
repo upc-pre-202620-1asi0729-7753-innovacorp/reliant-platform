@@ -32,6 +32,10 @@ public class FaultCase extends AbstractDomainAggregateRoot<FaultCase> {
     private UserId resolvedBy;
     private Date resolvedAt;
     private String resolutionNotes;
+    /** Recurrence data computed when the case is opened (US29). */
+    private boolean recurring;
+    private int occurrencesInPeriod;
+    private int recurrencePeriodDays;
 
     private FaultCase(Long id, OrganizationId organizationId, SpraySessionId spraySessionId, HvofSystemId hvofSystemId, String parameter, FaultBand band,
                       double value, long epochMillis, String probableCause, String recommendedAction, FaultCaseStatus status,
