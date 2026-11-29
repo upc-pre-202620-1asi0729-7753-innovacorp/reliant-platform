@@ -23,4 +23,10 @@ public class ExternalIamService {
         var organizationId = iamContextFacade.fetchAssetOwnerOrganizationIdByRuc(ruc);
         return organizationId == 0L ? Optional.empty() : Optional.of(organizationId);
     }
+
+    /** @return the legal name of the organization, when it exists. */
+    public Optional<String> fetchOrganizationLegalNameById(Long organizationId) {
+        var legalName = iamContextFacade.fetchOrganizationLegalNameById(organizationId);
+        return legalName == null || legalName.isBlank() ? Optional.empty() : Optional.of(legalName);
+    }
 }
