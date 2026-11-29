@@ -53,6 +53,8 @@ public class RecoveredComponent extends AbstractDomainAggregateRoot<RecoveredCom
     public void markInRecuperation() { status = ComponentStatus.IN_RECUPERATION; }
 
     public void markInService() { status = ComponentStatus.IN_SERVICE; }
+    /** A field return was registered for the component (US40). */
+    public void markReturned() { status = ComponentStatus.RETURNED; }
 
     public Long getCustomerIdValue() { return customerId.customerId(); }
 
