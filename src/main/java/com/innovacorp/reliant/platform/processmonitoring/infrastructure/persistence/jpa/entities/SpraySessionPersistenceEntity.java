@@ -1,6 +1,7 @@
 package com.innovacorp.reliant.platform.processmonitoring.infrastructure.persistence.jpa.entities;
 
 import com.innovacorp.reliant.platform.processmonitoring.domain.model.valueobjects.HvofSystemId;
+import com.innovacorp.reliant.platform.processmonitoring.domain.model.valueobjects.RecipeVerification;
 import com.innovacorp.reliant.platform.processmonitoring.domain.model.valueobjects.RecuperationId;
 import com.innovacorp.reliant.platform.processmonitoring.domain.model.valueobjects.SpraySessionStatus;
 import com.innovacorp.reliant.platform.processmonitoring.infrastructure.persistence.jpa.converters.HvofSystemIdPersistenceConverter;
@@ -61,6 +62,17 @@ public class SpraySessionPersistenceEntity extends AuditableAbstractPersistenceE
 
     @Column(name = "abort_reason", length = 200)
     private String abortReason;
+
+    /** Nullable so the column can be added to existing tables; null reads as PENDING. */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "recipe_verification", length = 20)
+    private RecipeVerification recipeVerification;
+
+    @Column(name = "recipe_applicability_warning")
+    private Boolean recipeApplicabilityWarning;
+
+    @Column(name = "current_pass_started_at")
+    private Instant currentPassStartedAt;
 
     @ElementCollection(fetch = FetchType.EAGER)
     @CollectionTable(name = "spray_session_recipe_bands", joinColumns = @JoinColumn(name = "spray_session_id"))

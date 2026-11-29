@@ -19,4 +19,9 @@ public interface SpraySessionCommandService {
     Result<List<ProcessReading>, ApplicationError> handle(IngestProcessReadingsCommand command);
 
     Result<SprayPass, ApplicationError> handle(RegisterSprayPassCommand command);
+
+    /** Telemetry addressed to an HVOF system: routed to its active session or to a new UNASSIGNED one (US52, US57). */
+    Result<List<ProcessReading>, ApplicationError> handle(IngestTelemetryCommand command);
+
+    Result<SpraySession, ApplicationError> handle(AssignSpraySessionCommand command);
 }

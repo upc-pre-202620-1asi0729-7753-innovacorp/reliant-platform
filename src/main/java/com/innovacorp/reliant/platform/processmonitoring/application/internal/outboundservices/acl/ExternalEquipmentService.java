@@ -27,4 +27,30 @@ public class ExternalEquipmentService {
                         s.upperWarning(), s.upperShutdown(), s.unitSymbol(), s.unitCategory()))
                 .toList();
     }
+
+    public String fetchHvofSystemStatus(Long hvofSystemId) {
+        return equipmentContextFacade.fetchHvofSystemStatus(hvofSystemId);
+    }
+
+    public List<String> fetchActiveRecipeApplicableComponentTypes(Long hvofSystemId, Integer recipeNumber) {
+        return equipmentContextFacade.fetchActiveRecipeApplicableComponentTypes(hvofSystemId, recipeNumber);
+    }
+
+    public List<DerivedParameterSpec> fetchActiveRecipeDerivedParameters(Long hvofSystemId, Integer recipeNumber) {
+        return equipmentContextFacade.fetchActiveRecipeDerivedParameters(hvofSystemId, recipeNumber).stream()
+                .map(d -> new DerivedParameterSpec(d.name(), d.leftParameter(), d.operator(), d.rightParameter(), d.unitSymbol()))
+                .toList();
+    }
+
+    /** Process Monitoring's own copy of a derived parameter definition (no Equipment type crosses the boundary). */
+    public record DerivedParameterSpec(String name, String leftParameter, String operator, String rightParameter, String unitSymbol) {
+        public double evaluate(double left, double right) {
+            return switch (operator) {
+                case "+" -> left + right;
+                case "-" -> left - right;
+                case "*" -> left * right;
+                default -> right == 0 ? Double.NaN : left / right;
+            };
+        }
+    }
 }

@@ -7,4 +7,7 @@ package com.innovacorp.reliant.platform.traceability.interfaces.acl;
 public interface TraceabilityContextFacade {
     /** @return the supplier organization id of the recuperation, or 0L when it does not exist. */
     Long fetchRecuperationSupplierOrganizationId(Long recuperationId);
+
+    /** @return the component type of the recuperation's component (e.g. ROD), or an empty string when the recuperation does not exist. */
+    String fetchRecuperationComponentType(Long recuperationId);
 }

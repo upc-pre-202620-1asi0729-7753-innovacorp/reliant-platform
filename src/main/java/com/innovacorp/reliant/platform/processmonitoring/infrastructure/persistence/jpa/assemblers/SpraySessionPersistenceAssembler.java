@@ -21,7 +21,8 @@ public final class SpraySessionPersistenceAssembler {
                 e.getStartedAt(), e.getEndedAt(), e.getTimeZone(), e.getStatus(), e.getAbortReason(),
                 e.getRecipeBands().stream().map(b -> new RecipeBand(b.getParameter(), b.getSetpoint(), b.getLowerShutdown(), b.getLowerWarning(), b.getNominalMin(),
                         b.getNominalMax(), b.getUpperWarning(), b.getUpperShutdown(), b.getUnitSymbol(), b.getUnitCategory())).toList(),
-                e.getPasses().stream().map(p -> SprayPass.reconstitute(p.getId(), p.getPassNumber(), p.getStartedAt(), p.getEndedAt())).toList());
+                e.getPasses().stream().map(p -> SprayPass.reconstitute(p.getId(), p.getPassNumber(), p.getStartedAt(), p.getEndedAt())).toList(),
+                e.getRecipeVerification(), e.getRecipeApplicabilityWarning(), e.getCurrentPassStartedAt());
     }
 
     public static SpraySessionPersistenceEntity toPersistenceFromDomain(SpraySession s) {
@@ -40,6 +41,9 @@ public final class SpraySessionPersistenceAssembler {
         e.setTimeZone(s.getTimeZone());
         e.setStatus(s.getStatus());
         e.setAbortReason(s.getAbortReason());
+        e.setRecipeVerification(s.getRecipeVerification());
+        e.setRecipeApplicabilityWarning(s.isRecipeApplicabilityWarning());
+        e.setCurrentPassStartedAt(s.getCurrentPassStartedAt());
         e.setRecipeBands(s.getRecipeBands().stream()
                 .map(b -> new RecipeBandPersistenceEmbeddable(b.parameter(), b.setpoint(), b.lowerShutdown(), b.lowerWarning(), b.nominalMin(), b.nominalMax(),
                         b.upperWarning(), b.upperShutdown(), b.unitSymbol(), b.unitCategory()))
