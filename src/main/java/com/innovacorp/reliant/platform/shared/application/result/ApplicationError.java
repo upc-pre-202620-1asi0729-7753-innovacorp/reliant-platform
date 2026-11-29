@@ -52,6 +52,14 @@ public record ApplicationError(
                 reason);
     }
 
+    /** Service unavailable: an external provider (Mailchimp, ...) could not be reached or is not configured → 503. */
+    public static ApplicationError serviceUnavailable(String service, String reason) {
+        return new ApplicationError(
+                "SERVICE_UNAVAILABLE",
+                "%s is unavailable".formatted(service),
+                reason);
+    }
+
     /** Unexpected error → 500. */
     public static ApplicationError unexpected(String context, String reason) {
         return new ApplicationError(

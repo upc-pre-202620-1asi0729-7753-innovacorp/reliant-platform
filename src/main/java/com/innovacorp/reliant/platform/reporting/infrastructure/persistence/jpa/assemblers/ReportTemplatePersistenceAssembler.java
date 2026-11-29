@@ -22,7 +22,8 @@ public final class ReportTemplatePersistenceAssembler {
         return ReportTemplate.reconstitute(e.getId(), e.getOrganizationId(), e.getOwnerUserId(), e.getReportKind(), e.getName(), e.getDescription(),
                 new HexColor(e.getPrimaryColor()), new HexColor(e.getSecondaryColor()), e.getHeaderText(), e.getFooterText(), e.getPageSize(),
                 e.getOrientation(), e.isShowSignatureBlock(), e.isDefaultForKind(), e.getStatus(),
-                e.getSections().stream().map(ReportTemplatePersistenceAssembler::toDomainFromPersistence).toList());
+                e.getSections().stream().map(ReportTemplatePersistenceAssembler::toDomainFromPersistence).toList(),
+                e.getVisibility(), new ArrayList<>(e.getSharedWithUserIds()));
     }
 
     public static ReportTemplatePersistenceEntity toPersistenceFromDomain(ReportTemplate t) {
@@ -45,6 +46,8 @@ public final class ReportTemplatePersistenceAssembler {
         entity.setShowSignatureBlock(t.isShowSignatureBlock());
         entity.setDefaultForKind(t.isDefaultForKind());
         entity.setStatus(t.getStatus());
+        entity.setVisibility(t.getVisibility());
+        entity.setSharedWithUserIds(new ArrayList<>(t.getSharedWithUserIds()));
         entity.setSections(t.getSections().stream().map(s -> toPersistenceFromDomain(s, entity)).collect(Collectors.toCollection(ArrayList::new)));
         return entity;
     }

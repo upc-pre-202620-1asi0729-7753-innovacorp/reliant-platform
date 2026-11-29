@@ -4,6 +4,7 @@ import com.innovacorp.reliant.platform.processmonitoring.application.commandserv
 import com.innovacorp.reliant.platform.processmonitoring.application.queryservices.SpraySessionQueryService;
 import com.innovacorp.reliant.platform.processmonitoring.domain.model.aggregates.SpraySession;
 import com.innovacorp.reliant.platform.processmonitoring.domain.model.commands.AbortSpraySessionCommand;
+import com.innovacorp.reliant.platform.processmonitoring.domain.model.commands.AssignSpraySessionCommand;
 import com.innovacorp.reliant.platform.processmonitoring.domain.model.commands.CompleteSpraySessionCommand;
 import com.innovacorp.reliant.platform.processmonitoring.domain.model.queries.*;
 import com.innovacorp.reliant.platform.processmonitoring.domain.model.valueobjects.Band;
@@ -113,6 +114,21 @@ public class SpraySessionsController {
     public ResponseEntity<?> abortSpraySession(@PathVariable Long spraySessionId, @Valid @RequestBody AbortSpraySessionResource resource,
                                                @RequestHeader(value = "Accept-Language", required = false) String acceptLanguage) {
         var result = commandService.handle(new AbortSpraySessionCommand(spraySessionId, resource.reason()));
+        return ResponseEntityAssembler.toResponseEntityFromResult(result, SpraySessionResourceFromEntityAssembler::toResourceFromEntity, HttpStatus.OK);
+    }
+
+    @PatchMapping("/{spraySessionId}/assignment")
+    @Operation(summary = "Assign an unassigned session to a recuperation and recipe",
+            description = "UNASSIGNED → ACTIVE (US57). Freezes the bands of the ACTIVE recipe; the readings already received stay in the session.",
+            security = @SecurityRequirement(name = "bearerAuth"))
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "200", description = "Session assigned", content = @Content(schema = @Schema(implementation = SpraySessionResource.class))),
+            @ApiResponse(responseCode = "404", description = "Session or recuperation not found"),
+            @ApiResponse(responseCode = "422", description = "Session is not unassigned or recipe not active")
+    })
+    public ResponseEntity<?> assignSpraySession(@PathVariable Long spraySessionId, @Valid @RequestBody AssignSpraySessionResource resource,
+                                                @RequestHeader(value = "Accept-Language", required = false) String acceptLanguage) {
+        var result = commandService.handle(new AssignSpraySessionCommand(spraySessionId, resource.recuperationId(), resource.recipeNumber()));
         return ResponseEntityAssembler.toResponseEntityFromResult(result, SpraySessionResourceFromEntityAssembler::toResourceFromEntity, HttpStatus.OK);
     }
 

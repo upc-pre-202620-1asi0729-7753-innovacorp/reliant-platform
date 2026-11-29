@@ -2,6 +2,7 @@ package com.innovacorp.reliant.platform.equipment.domain.model.aggregates;
 
 import com.innovacorp.reliant.platform.equipment.domain.model.commands.RegisterHvofSystemCommand;
 import com.innovacorp.reliant.platform.equipment.domain.model.entities.Controller;
+import com.innovacorp.reliant.platform.equipment.domain.model.entities.ControllerTag;
 import com.innovacorp.reliant.platform.equipment.domain.model.entities.HvofSubsystem;
 import com.innovacorp.reliant.platform.equipment.domain.model.events.HvofSystemRegisteredEvent;
 import com.innovacorp.reliant.platform.equipment.domain.model.valueobjects.*;
@@ -12,6 +13,7 @@ import lombok.Getter;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 
 @Getter
 public class HvofSystem extends AbstractDomainAggregateRoot<HvofSystem> {
@@ -82,6 +84,46 @@ public class HvofSystem extends AbstractDomainAggregateRoot<HvofSystem> {
                 model, partNumber, endpoint, endpointUrl, tagCatalogId, protocols);
         controllers.add(controller);
         return controller;
+    }
+
+    public Optional<Controller> controllerById(Long controllerId) {
+        return controllers.stream().filter(c -> controllerId != null && controllerId.equals(c.getId())).findFirst();
+    }
+
+    /**
+     * Imports the tag catalog of one of the system's controllers (US10). Each tag whose name contains the alias of one
+     * of this system's subsystems (for example {@code FDR.Oxygen_Flow} with a subsystem aliased FDR) is proposed for
+     * that subsystem.
+     */
+    public List<ControllerTag> importControllerTags(Long controllerId, List<ImportedTag> items) {
+        var controller = controllerById(controllerId).orElseThrow(() -> new IllegalArgumentException("validation.controller.not-found"));
+        var tags = items.stream()
+                .map(item -> new ControllerTag(item.tagName(), item.dataType(), item.description(), proposeSubsystemIdFor(item.tagName())))
+                .toList();
+        return controller.importTags(tags);
+    }
+
+    /** Confirms or corrects the mapping of a controller tag (US11). */
+    public ControllerTag confirmTagMapping(Long controllerId, Long tagId, TagRole role, Long subsystemId, String parameter, String unitSymbol, Long confirmedByUserId) {
+        var controller = controllerById(controllerId).orElseThrow(() -> new IllegalArgumentException("validation.controller.not-found"));
+        if (subsystemId != null && subsystems.stream().noneMatch(s -> subsystemId.equals(s.getId()))) {
+            throw new IllegalArgumentException("validation.subsystem.not-found");
+        }
+        return controller.confirmMapping(tagId, role, subsystemId, parameter, unitSymbol, confirmedByUserId);
+    }
+
+    private Long proposeSubsystemIdFor(String tagName) {
+        if (tagName == null) return null;
+        var upper = tagName.toUpperCase();
+        return subsystems.stream()
+                .filter(s -> s.getAlias() != null && !s.getAlias().isBlank() && upper.contains(s.getAlias().trim().toUpperCase()))
+                .map(HvofSubsystem::getId)
+                .findFirst()
+                .orElse(null);
+    }
+
+    /** Raw tag as exported from the controller program. */
+    public record ImportedTag(String tagName, String dataType, String description) {
     }
 
     public Long getOrganizationIdValue() {

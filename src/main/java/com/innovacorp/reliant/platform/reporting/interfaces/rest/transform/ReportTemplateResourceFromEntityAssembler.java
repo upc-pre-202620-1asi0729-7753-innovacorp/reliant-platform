@@ -9,10 +9,15 @@ import com.innovacorp.reliant.platform.reporting.interfaces.rest.resources.Repor
 
 public class ReportTemplateResourceFromEntityAssembler {
     public static ReportTemplateResource toResourceFromEntity(ReportTemplate t) {
+        return toResourceFromEntity(t, null);
+    }
+
+    public static ReportTemplateResource toResourceFromEntity(ReportTemplate t, Long viewerUserId) {
         return new ReportTemplateResource(t.getId(), t.getOrganizationIdValue(), t.getOwnerUserId(), t.getName(), t.getDescription(),
                 t.getReportKind().name().toLowerCase(), t.getPrimaryColor().value(), t.getSecondaryColor().value(), t.getHeaderText(), t.getFooterText(),
                 t.getPageSize().name().toLowerCase(), t.getOrientation().name().toLowerCase(), t.isShowSignatureBlock(), t.isDefaultForKind(),
-                t.getStatus().name().toLowerCase(), t.getSections().stream().map(ReportTemplateResourceFromEntityAssembler::toResourceFromEntity).toList());
+                t.getStatus().name().toLowerCase(), t.getSections().stream().map(ReportTemplateResourceFromEntityAssembler::toResourceFromEntity).toList(),
+                t.getVisibility().name(), t.getSharedWithUserIds(), viewerUserId != null && t.isOwnedByUser(viewerUserId));
     }
 
     public static ReportSectionResource toResourceFromEntity(ReportSection s) {

@@ -3,6 +3,8 @@ package com.innovacorp.reliant.platform.equipment.application.internal.commandse
 import com.innovacorp.reliant.platform.equipment.application.commandservices.RecipeCommandService;
 import com.innovacorp.reliant.platform.equipment.domain.model.aggregates.Recipe;
 import com.innovacorp.reliant.platform.equipment.domain.model.commands.CreateRecipeCommand;
+import com.innovacorp.reliant.platform.equipment.domain.model.commands.DefineRecipeDerivedParametersCommand;
+import com.innovacorp.reliant.platform.equipment.domain.model.valueobjects.DerivedParameter;
 import com.innovacorp.reliant.platform.equipment.domain.model.commands.PublishRecipeCommand;
 import com.innovacorp.reliant.platform.equipment.domain.model.valueobjects.HvofSystemId;
 import com.innovacorp.reliant.platform.equipment.domain.model.valueobjects.RecipeStatus;
@@ -11,6 +13,8 @@ import com.innovacorp.reliant.platform.equipment.domain.repositories.RecipeRepos
 import com.innovacorp.reliant.platform.shared.application.result.ApplicationError;
 import com.innovacorp.reliant.platform.shared.application.result.Result;
 import org.springframework.stereotype.Service;
+
+import java.util.List;
 
 /**
  * Recipe Command Service Implementation.
@@ -73,6 +77,28 @@ public class RecipeCommandServiceImpl implements RecipeCommandService {
             return Result.failure(ApplicationError.businessRuleViolation("recipe-publication", e.getMessage()));
         } catch (Exception e) {
             return Result.failure(ApplicationError.unexpected("Recipe publication", e.getMessage()));
+        }
+    }
+
+    @Override
+    public Result<Recipe, ApplicationError> handle(DefineRecipeDerivedParametersCommand command) {
+        var recipe = recipeRepository.findById(command.recipeId());
+        if (recipe.isEmpty()) {
+            return Result.failure(ApplicationError.notFound("recipe", String.valueOf(command.recipeId())));
+        }
+        try {
+            var definitions = command.derivedParameters() == null ? List.<DerivedParameter>of()
+                    : command.derivedParameters().stream()
+                    .map(d -> new DerivedParameter(d.name(), d.leftParameter(), d.operator(), d.rightParameter(), d.unitSymbol()))
+                    .toList();
+            recipe.get().defineDerivedParameters(definitions);
+            return Result.success(recipeRepository.save(recipe.get()));
+        } catch (IllegalStateException e) {
+            return Result.failure(ApplicationError.businessRuleViolation("recipe-status", e.getMessage()));
+        } catch (IllegalArgumentException e) {
+            return Result.failure(ApplicationError.validationError("DerivedParameter", e.getMessage()));
+        } catch (Exception e) {
+            return Result.failure(ApplicationError.unexpected("Derived parameters definition", e.getMessage()));
         }
     }
 }

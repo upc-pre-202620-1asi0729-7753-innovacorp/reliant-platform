@@ -15,6 +15,8 @@ public interface SpraySessionQueryService {
 
     List<SpraySession> handle(GetAllSpraySessionsByRecuperationIdQuery query);
 
+    List<SpraySession> handle(GetAllSpraySessionsByHvofSystemIdQuery query);
+
     List<ProcessReading> handle(GetReadingsBySpraySessionIdQuery query);
 
     /** @return {"warning": n, "shutdown": n} */

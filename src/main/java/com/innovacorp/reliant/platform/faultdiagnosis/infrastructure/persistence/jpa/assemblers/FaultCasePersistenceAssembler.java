@@ -12,7 +12,8 @@ public final class FaultCasePersistenceAssembler {
         if (e == null) return null;
         return FaultCase.reconstitute(e.getId(), e.getOrganizationId(), e.getSpraySessionId(), e.getHvofSystemId(), e.getParameter(), e.getBand(),
                 e.getValue(), e.getEpochMillis(), e.getProbableCause(), e.getRecommendedAction(), e.getStatus(),
-                e.getAcknowledgedBy(), e.getAcknowledgedAt(), e.getResolvedBy(), e.getResolvedAt(), e.getResolutionNotes());
+                e.getAcknowledgedBy(), e.getAcknowledgedAt(), e.getResolvedBy(), e.getResolvedAt(), e.getResolutionNotes(),
+                e.getRecurring(), e.getOccurrencesInPeriod(), e.getRecurrencePeriodDays());
     }
 
     public static FaultCasePersistenceEntity toPersistenceFromDomain(FaultCase c) {
@@ -36,6 +37,9 @@ public final class FaultCasePersistenceAssembler {
         e.setResolvedBy(c.getResolvedBy());
         e.setResolvedAt(c.getResolvedAt());
         e.setResolutionNotes(c.getResolutionNotes());
+        e.setRecurring(c.isRecurring());
+        e.setOccurrencesInPeriod(c.getOccurrencesInPeriod());
+        e.setRecurrencePeriodDays(c.getRecurrencePeriodDays());
         return e;
     }
 }

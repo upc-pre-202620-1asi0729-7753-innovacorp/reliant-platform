@@ -2,6 +2,7 @@ package com.innovacorp.reliant.platform.faultdiagnosis.infrastructure.persistenc
 
 import com.innovacorp.reliant.platform.faultdiagnosis.domain.model.aggregates.FaultCase;
 import com.innovacorp.reliant.platform.faultdiagnosis.domain.model.valueobjects.FaultBand;
+import com.innovacorp.reliant.platform.faultdiagnosis.domain.model.valueobjects.HvofSystemId;
 import com.innovacorp.reliant.platform.faultdiagnosis.domain.model.valueobjects.FaultCaseStatus;
 import com.innovacorp.reliant.platform.faultdiagnosis.domain.model.valueobjects.SpraySessionId;
 import com.innovacorp.reliant.platform.faultdiagnosis.domain.repositories.FaultCaseRepository;
@@ -49,5 +50,15 @@ public class FaultCaseRepositoryImpl implements FaultCaseRepository {
     @Override
     public Optional<FaultCase> findLatestBySpraySessionIdAndParameterAndBand(SpraySessionId spraySessionId, String parameter, FaultBand band) {
         return persistenceRepository.findLatestBySpraySessionIdAndParameterAndBand(spraySessionId, parameter, band).map(FaultCasePersistenceAssembler::toDomainFromPersistence);
+    }
+
+    @Override
+    public long countByHvofSystemIdAndParameterAndBandSince(HvofSystemId hvofSystemId, String parameter, FaultBand band, long sinceEpochMillis) {
+        return persistenceRepository.countByHvofSystemIdAndParameterAndBandSince(hvofSystemId, parameter, band, sinceEpochMillis);
+    }
+
+    @Override
+    public List<FaultCase> findAllByOrganizationIdSince(OrganizationId organizationId, long sinceEpochMillis) {
+        return persistenceRepository.findAllByOrganizationIdSince(organizationId, sinceEpochMillis).stream().map(FaultCasePersistenceAssembler::toDomainFromPersistence).toList();
     }
 }

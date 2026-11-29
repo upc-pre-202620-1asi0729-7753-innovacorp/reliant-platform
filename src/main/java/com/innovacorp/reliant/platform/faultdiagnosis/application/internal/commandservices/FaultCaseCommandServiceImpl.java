@@ -15,6 +15,7 @@ import com.innovacorp.reliant.platform.shared.application.context.CurrentUserPro
 import com.innovacorp.reliant.platform.shared.application.result.ApplicationError;
 import com.innovacorp.reliant.platform.shared.application.result.Result;
 import com.innovacorp.reliant.platform.shared.domain.model.valueobjects.OrganizationId;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 import java.util.Optional;
@@ -24,11 +25,17 @@ public class FaultCaseCommandServiceImpl implements FaultCaseCommandService {
     private final FaultCaseRepository caseRepository;
     private final FaultRuleRepository ruleRepository;
     private final CurrentUserProvider currentUserProvider;
+    private final int recurrenceThreshold;
+    private final int recurrencePeriodDays;
 
-    public FaultCaseCommandServiceImpl(FaultCaseRepository caseRepository, FaultRuleRepository ruleRepository, CurrentUserProvider currentUserProvider) {
+    public FaultCaseCommandServiceImpl(FaultCaseRepository caseRepository, FaultRuleRepository ruleRepository, CurrentUserProvider currentUserProvider,
+                                       @Value("${faultdiagnosis.recurrence.threshold:3}") int recurrenceThreshold,
+                                       @Value("${faultdiagnosis.recurrence.period-days:30}") int recurrencePeriodDays) {
         this.caseRepository = caseRepository;
         this.ruleRepository = ruleRepository;
         this.currentUserProvider = currentUserProvider;
+        this.recurrenceThreshold = recurrenceThreshold;
+        this.recurrencePeriodDays = recurrencePeriodDays;
     }
 
     @Override
@@ -45,8 +52,16 @@ public class FaultCaseCommandServiceImpl implements FaultCaseCommandService {
         var cooldownMillis = rule.get().getCooldownSeconds() * 1000L;
         if (latest.isPresent() && command.epochMillis() - latest.get().getEpochMillis() < cooldownMillis) return Optional.empty();
 
-        var faultCase = FaultCase.open(organizationId, spraySessionId, new HvofSystemId(command.hvofSystemId()), command.parameter(), band,
-                command.value(), command.epochMillis(), rule.get());
+        var hvofSystemId = new HvofSystemId(command.hvofSystemId());
+        var faultCase = FaultCase.open(organizationId, spraySessionId, hvofSystemId, command.parameter(), band, command.value(), command.epochMillis(), rule.get());
+        // US29: this case plus the ones of the same system/parameter/band in the period; reaching the threshold marks the pattern as recurring.
+        var since = command.epochMillis() - recurrencePeriodDays * 86_400_000L;
+        var occurrences = (int) caseRepository.countByHvofSystemIdAndParameterAndBandSince(hvofSystemId, command.parameter(), band, since) + 1;
+        if (occurrences == recurrenceThreshold) {
+            faultCase.markRecurring(occurrences, recurrencePeriodDays);
+        } else {
+            faultCase.withOccurrences(occurrences, recurrencePeriodDays);
+        }
         return Optional.of(caseRepository.save(faultCase));
     }
 

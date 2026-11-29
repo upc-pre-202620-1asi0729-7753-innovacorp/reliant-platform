@@ -12,6 +12,8 @@ import com.innovacorp.reliant.platform.shared.application.result.ApplicationErro
 import com.innovacorp.reliant.platform.shared.application.result.Result;
 import com.innovacorp.reliant.platform.shared.domain.model.valueobjects.OrganizationId;
 import org.springframework.stereotype.Service;
+import com.innovacorp.reliant.platform.reporting.domain.model.valueobjects.TemplateVisibility;
+import com.innovacorp.reliant.platform.reporting.domain.model.commands.ShareReportTemplateCommand;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
@@ -71,6 +73,9 @@ public class ReportTemplateCommandServiceImpl implements ReportTemplateCommandSe
             return Result.failure(ApplicationError.notFound("report-template", String.valueOf(command.reportTemplateId())));
         }
         if (!canManage(currentUser)) return Result.failure(forbidden());
+        if (!template.get().isOwnedByUser(currentUser.userId()) && !currentUser.hasRole("ROLE_ORG_ADMIN")) {
+            return Result.failure(new ApplicationError("ACCESS_FORBIDDEN", "Access forbidden", "Only the owner of the template can edit it"));
+        }
         var organizationId = new OrganizationId(currentUser.organizationId());
         if (templateRepository.existsByOrganizationIdAndName(organizationId, command.name() == null ? "" : command.name().trim(), template.get().getId())) {
             return Result.failure(ApplicationError.conflict("report-template", command.name()));
@@ -165,5 +170,25 @@ public class ReportTemplateCommandServiceImpl implements ReportTemplateCommandSe
                                 new ReportWidgetItem(1, "session", "deviations", "Lecturas fuera de banda", "table", "count", "full"),
                                 new ReportWidgetItem(2, "fault_cases", "cases", "Casos de falla", "table", "count", "full"))))));
         return List.of(certificate, sessionReport);
+    }
+
+    @Override
+    @Transactional
+    public Result<ReportTemplate, ApplicationError> handle(ShareReportTemplateCommand command) {
+        var currentUser = currentUserProvider.current();
+        var template = templateRepository.findById(command.reportTemplateId()).filter(t -> t.isOwnedBy(currentUser.organizationId()));
+        if (template.isEmpty()) {
+            return Result.failure(ApplicationError.notFound("report-template", String.valueOf(command.reportTemplateId())));
+        }
+        try {
+            template.get().share(currentUser.userId(), TemplateVisibility.fromString(command.visibility()), command.sharedWithUserIds());
+            return Result.success(templateRepository.save(template.get()));
+        } catch (IllegalStateException e) {
+            return Result.failure(new ApplicationError("ACCESS_FORBIDDEN", "Access forbidden", e.getMessage()));
+        } catch (IllegalArgumentException e) {
+            return Result.failure(ApplicationError.validationError("TemplateVisibility", e.getMessage()));
+        } catch (Exception e) {
+            return Result.failure(ApplicationError.unexpected("Report template sharing", e.getMessage()));
+        }
     }
 }

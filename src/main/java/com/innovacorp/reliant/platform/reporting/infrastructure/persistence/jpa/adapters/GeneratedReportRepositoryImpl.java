@@ -43,4 +43,10 @@ public class GeneratedReportRepositoryImpl implements GeneratedReportRepository 
     public List<GeneratedReport> findAllByOrganizationId(OrganizationId organizationId, ReportSubjectType subjectType, Long subjectId) {
         return persistenceRepository.findAllByOrganizationId(organizationId, subjectType, subjectId).stream().map(GeneratedReportPersistenceAssembler::toDomainFromPersistence).toList();
     }
+
+    @Override
+    public List<GeneratedReport> findAllBySubjectTypeAndSubjectIdIn(ReportSubjectType subjectType, List<Long> subjectIds) {
+        if (subjectIds == null || subjectIds.isEmpty()) return List.of();
+        return persistenceRepository.findAllBySubjectTypeAndSubjectIdIn(subjectType, subjectIds).stream().map(GeneratedReportPersistenceAssembler::toDomainFromPersistence).toList();
+    }
 }

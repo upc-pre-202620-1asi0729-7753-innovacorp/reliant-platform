@@ -13,4 +13,7 @@ public interface GeneratedReportRepository {
     Optional<GeneratedReport> findById(Long id);
 
     List<GeneratedReport> findAllByOrganizationId(OrganizationId organizationId, ReportSubjectType subjectType, Long subjectId);
+
+    /** Reports about any of the given subjects, whoever generated them (US41). */
+    List<GeneratedReport> findAllBySubjectTypeAndSubjectIdIn(ReportSubjectType subjectType, List<Long> subjectIds);
 }

@@ -6,6 +6,7 @@ import com.innovacorp.reliant.platform.equipment.domain.model.entities.RecipePar
 import com.innovacorp.reliant.platform.equipment.domain.model.events.RecipeCreatedEvent;
 import com.innovacorp.reliant.platform.equipment.domain.model.events.RecipePublishedEvent;
 import com.innovacorp.reliant.platform.equipment.domain.model.valueobjects.HvofSystemId;
+import com.innovacorp.reliant.platform.equipment.domain.model.valueobjects.DerivedParameter;
 import com.innovacorp.reliant.platform.equipment.domain.model.valueobjects.RecipeApplicability;
 import com.innovacorp.reliant.platform.equipment.domain.model.valueobjects.RecipeStatus;
 import lombok.Getter;
@@ -27,6 +28,7 @@ public class Recipe extends AbstractDomainAggregateRoot<Recipe> {
     private RecipeStatus status;
     private final List<RecipeApplicability> applicabilities;
     private final List<RecipeParameter> parameters;
+    private final List<DerivedParameter> derivedParameters = new ArrayList<>();
 
     public Recipe(
             HvofSystemId hvofSystemId,
@@ -117,6 +119,48 @@ public class Recipe extends AbstractDomainAggregateRoot<Recipe> {
         recipe.id = id;
         recipe.status = status;
         return recipe;
+    }
+
+    public static Recipe reconstitute(
+            Long id,
+            HvofSystemId hvofSystemId,
+            Integer recipeNumber,
+            String name,
+            String powderSpecification,
+            RecipeStatus status,
+            List<RecipeApplicability> applicabilities,
+            List<RecipeParameter> parameters,
+            List<DerivedParameter> derivedParameters
+    ) {
+        Recipe recipe = reconstitute(id, hvofSystemId, recipeNumber, name, powderSpecification, status, applicabilities, parameters);
+        if (derivedParameters != null) recipe.derivedParameters.addAll(derivedParameters);
+        return recipe;
+    }
+
+    /**
+     * Replaces the derived parameters (US55). Only while DRAFT: once published, the sessions that used the recipe must
+     * keep deriving the same values. Both operands must be measured parameters of this recipe.
+     */
+    public void defineDerivedParameters(List<DerivedParameter> definitions) {
+        if (!isDraft()) throw new IllegalStateException("Only draft recipes can change their derived parameters");
+        var measured = parameters.stream().map(RecipeParameter::getParameter).toList();
+        var names = new java.util.HashSet<String>();
+        for (var definition : definitions) {
+            if (!measured.contains(definition.leftParameter()) || !measured.contains(definition.rightParameter())) {
+                throw new IllegalArgumentException("validation.derived-parameter.operand.unknown");
+            }
+            if (measured.contains(definition.name()) || !names.add(definition.name())) {
+                throw new IllegalArgumentException("validation.derived-parameter.name.duplicate");
+            }
+        }
+        derivedParameters.clear();
+        derivedParameters.addAll(definitions);
+    }
+
+    /** @return true when the recipe declares no applicability (fits anything) or one applicability matches the component type. */
+    public boolean isApplicableTo(String componentType) {
+        if (applicabilities.isEmpty() || componentType == null) return true;
+        return applicabilities.stream().anyMatch(a -> a.componentType().equalsIgnoreCase(componentType.trim()));
     }
 
     public boolean isDraft() {
