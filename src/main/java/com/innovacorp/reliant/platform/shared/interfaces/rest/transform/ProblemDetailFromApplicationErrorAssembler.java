@@ -79,6 +79,7 @@ public final class ProblemDetailFromApplicationErrorAssembler {
             case "BUSINESS_RULE_VIOLATION" -> "business-rule-violation";
             case "UNEXPECTED_ERROR" -> "unexpected-error";
             case "ACCESS_FORBIDDEN" -> "access-forbidden";
+            case "SERVICE_UNAVAILABLE" -> "service-unavailable";
             case String s when s.endsWith("_NOT_FOUND") -> "not-found";
             case String s when s.endsWith("_CONFLICT") -> "conflict";
             default -> errorCode.toLowerCase(Locale.ROOT).replace('_', '-');
@@ -91,6 +92,7 @@ public final class ProblemDetailFromApplicationErrorAssembler {
             case "VALIDATION_ERROR" -> "Validation Error";
             case "BUSINESS_RULE_VIOLATION" -> "Business Rule Violation";
             case "ACCESS_FORBIDDEN" -> "Access Forbidden";
+            case "SERVICE_UNAVAILABLE" -> "Service Unavailable";
             case String s when s.endsWith("_NOT_FOUND") -> "Resource Not Found";
             case String s when s.endsWith("_CONFLICT") -> "Resource Conflict";
             default -> status instanceof HttpStatus httpStatus ? httpStatus.getReasonPhrase() : "Error";
@@ -124,6 +126,7 @@ public final class ProblemDetailFromApplicationErrorAssembler {
             case "BUSINESS_RULE_VIOLATION" -> "error.business-rule.message";
             case "UNEXPECTED_ERROR" -> "error.unexpected.message";
             case "ACCESS_FORBIDDEN" -> "error.access-forbidden.message";
+            case "SERVICE_UNAVAILABLE" -> "error.service-unavailable.message";
             case String s when s.endsWith("_NOT_FOUND") -> "error.not-found.message";
             case String s when s.endsWith("_CONFLICT") -> "error.conflict.message";
             default -> "error.generic.message";
@@ -172,6 +175,7 @@ public final class ProblemDetailFromApplicationErrorAssembler {
         return switch (errorCode) {
             case "VALIDATION_ERROR" -> HttpStatus.BAD_REQUEST;
             case "ACCESS_FORBIDDEN" -> HttpStatus.FORBIDDEN;
+            case "SERVICE_UNAVAILABLE" -> HttpStatus.SERVICE_UNAVAILABLE;
             case String s when s.endsWith("_NOT_FOUND") -> HttpStatus.NOT_FOUND;
             case "BUSINESS_RULE_VIOLATION" -> HttpStatusCode.valueOf(422);
             case String s when s.endsWith("_CONFLICT") -> HttpStatus.CONFLICT;
