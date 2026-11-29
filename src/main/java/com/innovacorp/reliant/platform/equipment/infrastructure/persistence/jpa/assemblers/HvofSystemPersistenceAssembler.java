@@ -2,10 +2,12 @@ package com.innovacorp.reliant.platform.equipment.infrastructure.persistence.jpa
 
 import com.innovacorp.reliant.platform.equipment.domain.model.aggregates.HvofSystem;
 import com.innovacorp.reliant.platform.equipment.domain.model.entities.Controller;
+import com.innovacorp.reliant.platform.equipment.domain.model.entities.ControllerTag;
 import com.innovacorp.reliant.platform.equipment.domain.model.entities.HvofSubsystem;
 import com.innovacorp.reliant.platform.equipment.domain.model.valueobjects.NetworkEndpoint;
 import com.innovacorp.reliant.platform.equipment.infrastructure.persistence.jpa.embeddables.NetworkEndpointPersistenceEmbeddable;
 import com.innovacorp.reliant.platform.equipment.infrastructure.persistence.jpa.entities.ControllerPersistenceEntity;
+import com.innovacorp.reliant.platform.equipment.infrastructure.persistence.jpa.entities.ControllerTagPersistenceEntity;
 import com.innovacorp.reliant.platform.equipment.infrastructure.persistence.jpa.entities.HvofSubsystemPersistenceEntity;
 import com.innovacorp.reliant.platform.equipment.infrastructure.persistence.jpa.entities.HvofSystemPersistenceEntity;
 
@@ -78,7 +80,31 @@ public final class HvofSystemPersistenceAssembler {
         var ep = e.getEndpoint();
         return Controller.reconstitute(e.getId(), e.getControllerNumber(), e.getDeviceType(), e.getSerialNumber(), e.getManufacturer(), e.getModel(),
                 e.getPartNumber(), new NetworkEndpoint(ep.getIpAddress(), ep.getPort(), ep.getRack(), ep.getSlot()),
-                e.getEndpointUrl(), e.getTagCatalogId(), new ArrayList<>(e.getSupportedProtocols()));
+                e.getEndpointUrl(), e.getTagCatalogId(), new ArrayList<>(e.getSupportedProtocols()),
+                e.getTags().stream().map(HvofSystemPersistenceAssembler::toDomainFromPersistence).toList());
+    }
+
+    private static ControllerTag toDomainFromPersistence(ControllerTagPersistenceEntity e) {
+        return ControllerTag.reconstitute(e.getId(), e.getTagName(), e.getDataType(), e.getDescription(), e.getStatus(), e.getRole(), e.getSubsystemId(),
+                e.getParameter(), e.getUnitSymbol(), e.getConfirmedByUserId());
+    }
+
+    private static ControllerTagPersistenceEntity toPersistenceFromDomain(ControllerTag t, ControllerPersistenceEntity controller) {
+        var e = new ControllerTagPersistenceEntity();
+        if (t.getId() != null) {
+            e.setId(t.getId());
+        }
+        e.setController(controller);
+        e.setTagName(t.getTagName());
+        e.setDataType(t.getDataType());
+        e.setDescription(t.getDescription());
+        e.setStatus(t.getStatus());
+        e.setRole(t.getRole());
+        e.setSubsystemId(t.getSubsystemId());
+        e.setParameter(t.getParameter());
+        e.setUnitSymbol(t.getUnitSymbol());
+        e.setConfirmedByUserId(t.getConfirmedByUserId());
+        return e;
     }
 
     private static ControllerPersistenceEntity toPersistenceFromDomain(Controller c, HvofSystemPersistenceEntity system) {
@@ -97,6 +123,9 @@ public final class HvofSystemPersistenceAssembler {
         e.setEndpointUrl(c.getEndpointUrl());
         e.setTagCatalogId(c.getTagCatalogId());
         e.setSupportedProtocols(new ArrayList<>(c.getSupportedProtocols()));
+        e.setTags(c.getTags().stream()
+                .map(t -> toPersistenceFromDomain(t, e))
+                .collect(Collectors.toCollection(ArrayList::new)));
         return e;
     }
 }
