@@ -76,4 +76,14 @@ public class FaultCasePersistenceEntity extends AuditableAbstractPersistenceEnti
 
     @Column(name = "resolution_notes", length = 500)
     private String resolutionNotes;
+
+    /** Nullable so the columns can be added to existing tables; null reads as not recurring / 0. */
+    @Column(name = "recurring")
+    private Boolean recurring;
+
+    @Column(name = "occurrences_in_period")
+    private Integer occurrencesInPeriod;
+
+    @Column(name = "recurrence_period_days")
+    private Integer recurrencePeriodDays;
 }
