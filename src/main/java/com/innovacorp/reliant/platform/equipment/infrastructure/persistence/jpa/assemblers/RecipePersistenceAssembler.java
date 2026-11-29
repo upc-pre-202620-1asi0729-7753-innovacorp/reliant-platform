@@ -3,8 +3,10 @@ package com.innovacorp.reliant.platform.equipment.infrastructure.persistence.jpa
 import com.innovacorp.reliant.platform.equipment.domain.model.aggregates.Recipe;
 import com.innovacorp.reliant.platform.equipment.domain.model.entities.RecipeParameter;
 import com.innovacorp.reliant.platform.equipment.domain.model.valueobjects.ParameterBands;
+import com.innovacorp.reliant.platform.equipment.domain.model.valueobjects.DerivedParameter;
 import com.innovacorp.reliant.platform.equipment.domain.model.valueobjects.RecipeApplicability;
 import com.innovacorp.reliant.platform.equipment.infrastructure.persistence.jpa.embeddables.ParameterBandsPersistenceEmbeddable;
+import com.innovacorp.reliant.platform.equipment.infrastructure.persistence.jpa.embeddables.DerivedParameterPersistenceEmbeddable;
 import com.innovacorp.reliant.platform.equipment.infrastructure.persistence.jpa.embeddables.RecipeApplicabilityPersistenceEmbeddable;
 import com.innovacorp.reliant.platform.equipment.infrastructure.persistence.jpa.entities.RecipeParameterPersistenceEntity;
 import com.innovacorp.reliant.platform.equipment.infrastructure.persistence.jpa.entities.RecipePersistenceEntity;
@@ -34,6 +36,9 @@ public final class RecipePersistenceAssembler {
                         .toList(),
                 entity.getParameters().stream()
                         .map(RecipePersistenceAssembler::toDomainFromPersistence)
+                        .toList(),
+                entity.getDerivedParameters().stream()
+                        .map(d -> new DerivedParameter(d.getName(), d.getLeftParameter(), d.getOperator(), d.getRightParameter(), d.getUnitSymbol()))
                         .toList());
     }
 
@@ -53,6 +58,9 @@ public final class RecipePersistenceAssembler {
                 .collect(Collectors.toCollection(ArrayList::new)));
         entity.setParameters(recipe.getParameters().stream()
                 .map(p -> toPersistenceFromDomain(p, entity))
+                .collect(Collectors.toCollection(ArrayList::new)));
+        entity.setDerivedParameters(recipe.getDerivedParameters().stream()
+                .map(d -> new DerivedParameterPersistenceEmbeddable(d.name(), d.leftParameter(), d.operator(), d.rightParameter(), d.unitSymbol()))
                 .collect(Collectors.toCollection(ArrayList::new)));
         return entity;
     }

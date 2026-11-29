@@ -29,6 +29,8 @@ public record RecipeResource(
 
         List<RecipeApplicabilityResource> applicabilities,
 
-        List<RecipeParameterResource> parameters
+        List<RecipeParameterResource> parameters,
+
+        List<DerivedParameterResource> derivedParameters
 ) {
 }

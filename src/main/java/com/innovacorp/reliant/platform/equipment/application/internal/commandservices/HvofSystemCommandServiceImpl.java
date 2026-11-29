@@ -2,6 +2,7 @@ package com.innovacorp.reliant.platform.equipment.application.internal.commandse
 
 import com.innovacorp.reliant.platform.equipment.application.commandservices.HvofSystemCommandService;
 import com.innovacorp.reliant.platform.equipment.domain.model.aggregates.HvofSystem;
+import com.innovacorp.reliant.platform.equipment.domain.model.commands.ChangeHvofSystemStatusCommand;
 import com.innovacorp.reliant.platform.equipment.domain.model.commands.ConfirmTagMappingCommand;
 import com.innovacorp.reliant.platform.equipment.domain.model.commands.ImportControllerTagsCommand;
 import com.innovacorp.reliant.platform.equipment.domain.model.commands.RegisterControllerCommand;
@@ -16,6 +17,7 @@ import com.innovacorp.reliant.platform.equipment.domain.model.valueobjects.Proto
 import com.innovacorp.reliant.platform.equipment.domain.model.valueobjects.SubsystemType;
 import com.innovacorp.reliant.platform.equipment.domain.model.valueobjects.TagRole;
 import com.innovacorp.reliant.platform.equipment.domain.model.valueobjects.HvofSystemCode;
+import com.innovacorp.reliant.platform.equipment.domain.model.valueobjects.HvofSystemStatus;
 import com.innovacorp.reliant.platform.equipment.domain.repositories.HvofSystemRepository;
 import com.innovacorp.reliant.platform.shared.application.result.ApplicationError;
 import com.innovacorp.reliant.platform.shared.application.result.Result;
@@ -168,6 +170,22 @@ public class HvofSystemCommandServiceImpl implements HvofSystemCommandService {
             return Result.failure(ApplicationError.validationError("ControllerTag", e.getMessage()));
         } catch (Exception e) {
             return Result.failure(ApplicationError.unexpected("tag-mapping", e.getMessage()));
+        }
+    }
+
+    @Override
+    public Result<HvofSystem, ApplicationError> handle(ChangeHvofSystemStatusCommand command) {
+        var hvofSystem = hvofSystemRepository.findById(command.hvofSystemId());
+        if (hvofSystem.isEmpty()) {
+            return Result.failure(ApplicationError.notFound("hvof-system", String.valueOf(command.hvofSystemId())));
+        }
+        try {
+            hvofSystem.get().changeStatus(HvofSystemStatus.fromString(command.status()));
+            return Result.success(hvofSystemRepository.save(hvofSystem.get()));
+        } catch (IllegalArgumentException e) {
+            return Result.failure(ApplicationError.validationError("HvofSystemStatus", e.getMessage()));
+        } catch (Exception e) {
+            return Result.failure(ApplicationError.unexpected("HVOF system status change", e.getMessage()));
         }
     }
 }

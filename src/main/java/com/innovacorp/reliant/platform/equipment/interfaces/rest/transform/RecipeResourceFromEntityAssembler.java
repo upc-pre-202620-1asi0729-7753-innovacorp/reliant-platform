@@ -1,6 +1,7 @@
 package com.innovacorp.reliant.platform.equipment.interfaces.rest.transform;
 
 import com.innovacorp.reliant.platform.equipment.domain.model.aggregates.Recipe;
+import com.innovacorp.reliant.platform.equipment.interfaces.rest.resources.DerivedParameterResource;
 import com.innovacorp.reliant.platform.equipment.interfaces.rest.resources.RecipeApplicabilityResource;
 import com.innovacorp.reliant.platform.equipment.interfaces.rest.resources.RecipeParameterResource;
 import com.innovacorp.reliant.platform.equipment.interfaces.rest.resources.RecipeResource;
@@ -40,7 +41,10 @@ public class RecipeResourceFromEntityAssembler {
                 entity.getPowderSpecification(),
                 entity.getStatus().name(),
                 applicabilities,
-                parameters
+                parameters,
+                entity.getDerivedParameters().stream()
+                        .map(d -> new DerivedParameterResource(d.name(), d.leftParameter(), d.operator(), d.rightParameter(), d.unitSymbol()))
+                        .toList()
         );
     }
 }

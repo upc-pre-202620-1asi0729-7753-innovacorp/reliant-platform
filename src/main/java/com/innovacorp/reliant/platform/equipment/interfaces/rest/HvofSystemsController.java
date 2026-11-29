@@ -3,7 +3,9 @@ package com.innovacorp.reliant.platform.equipment.interfaces.rest;
 import com.innovacorp.reliant.platform.equipment.domain.model.queries.GetAllHvofSubsystemsByHvofSystemIdQuery;
 import com.innovacorp.reliant.platform.equipment.domain.model.queries.GetAllControllersByHvofSystemIdQuery;
 import com.innovacorp.reliant.platform.equipment.domain.model.queries.GetAllControllerTagsByControllerIdQuery;
+import com.innovacorp.reliant.platform.equipment.domain.model.commands.ChangeHvofSystemStatusCommand;
 import com.innovacorp.reliant.platform.equipment.domain.model.commands.ConfirmTagMappingCommand;
+import com.innovacorp.reliant.platform.equipment.interfaces.rest.resources.ChangeHvofSystemStatusResource;
 import com.innovacorp.reliant.platform.equipment.interfaces.rest.resources.ConfirmTagMappingResource;
 import com.innovacorp.reliant.platform.equipment.interfaces.rest.resources.ControllerTagResource;
 import com.innovacorp.reliant.platform.equipment.interfaces.rest.resources.ImportControllerTagsResource;
@@ -263,5 +265,21 @@ public class HvofSystemsController {
                 t -> ControllerTagResourceFromEntityAssembler.toResourceFromEntity(t, hvofSystemId, controllerId),
                 HttpStatus.OK
         );
+    }
+
+    @PatchMapping("/{hvofSystemId}/status")
+    @Operation(summary = "Change the operational status of an HVOF system",
+            description = "ACTIVE, MAINTENANCE or OUT_OF_SERVICE (US12). Spray sessions can only start on an ACTIVE system.",
+            security = @SecurityRequirement(name = "bearerAuth"))
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "200", description = "Status changed", content = @Content(schema = @Schema(implementation = HvofSystemResource.class))),
+            @ApiResponse(responseCode = "400", description = "Invalid status"),
+            @ApiResponse(responseCode = "404", description = "HVOF system not found")
+    })
+    public ResponseEntity<?> changeStatus(@PathVariable Long hvofSystemId,
+                                          @Valid @RequestBody ChangeHvofSystemStatusResource resource,
+                                          @RequestHeader(value = "Accept-Language", required = false) String acceptLanguage) {
+        var result = hvofSystemCommandService.handle(new ChangeHvofSystemStatusCommand(hvofSystemId, resource.status()));
+        return ResponseEntityAssembler.toResponseEntityFromResult(result, HvofSystemResourceFromEntityAssembler::toResourceFromEntity, HttpStatus.OK);
     }
 }
