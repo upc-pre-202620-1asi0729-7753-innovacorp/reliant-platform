@@ -2,6 +2,13 @@ package com.innovacorp.reliant.platform.equipment.interfaces.rest;
 
 import com.innovacorp.reliant.platform.equipment.domain.model.queries.GetAllHvofSubsystemsByHvofSystemIdQuery;
 import com.innovacorp.reliant.platform.equipment.domain.model.queries.GetAllControllersByHvofSystemIdQuery;
+import com.innovacorp.reliant.platform.equipment.domain.model.queries.GetAllControllerTagsByControllerIdQuery;
+import com.innovacorp.reliant.platform.equipment.domain.model.commands.ConfirmTagMappingCommand;
+import com.innovacorp.reliant.platform.equipment.interfaces.rest.resources.ConfirmTagMappingResource;
+import com.innovacorp.reliant.platform.equipment.interfaces.rest.resources.ControllerTagResource;
+import com.innovacorp.reliant.platform.equipment.interfaces.rest.resources.ImportControllerTagsResource;
+import com.innovacorp.reliant.platform.equipment.interfaces.rest.transform.ControllerTagResourceFromEntityAssembler;
+import com.innovacorp.reliant.platform.equipment.interfaces.rest.transform.ImportControllerTagsCommandFromResourceAssembler;
 import com.innovacorp.reliant.platform.equipment.interfaces.rest.resources.HvofSubsystemResource;
 import com.innovacorp.reliant.platform.equipment.interfaces.rest.resources.RegisterHvofSubsystemResource;
 import com.innovacorp.reliant.platform.equipment.interfaces.rest.resources.ControllerResource;
@@ -19,6 +26,7 @@ import com.innovacorp.reliant.platform.equipment.interfaces.rest.resources.HvofS
 import com.innovacorp.reliant.platform.equipment.interfaces.rest.resources.RegisterHvofSystemResource;
 import com.innovacorp.reliant.platform.equipment.interfaces.rest.transform.HvofSystemResourceFromEntityAssembler;
 import com.innovacorp.reliant.platform.equipment.interfaces.rest.transform.RegisterHvofSystemCommandFromResourceAssembler;
+import com.innovacorp.reliant.platform.shared.application.context.CurrentUserProvider;
 import com.innovacorp.reliant.platform.shared.application.result.ApplicationError;
 import com.innovacorp.reliant.platform.shared.domain.model.valueobjects.OrganizationId;
 import com.innovacorp.reliant.platform.shared.interfaces.rest.transform.ProblemDetailFromApplicationErrorAssembler;
@@ -48,9 +56,13 @@ public class HvofSystemsController {
     private final HvofSystemCommandService hvofSystemCommandService;
     private final HvofSystemQueryService hvofSystemQueryService;
 
-    public HvofSystemsController(HvofSystemCommandService hvofSystemCommandService, HvofSystemQueryService hvofSystemQueryService) {
+    private final CurrentUserProvider currentUserProvider;
+
+    public HvofSystemsController(HvofSystemCommandService hvofSystemCommandService, HvofSystemQueryService hvofSystemQueryService,
+                                 CurrentUserProvider currentUserProvider) {
         this.hvofSystemCommandService = hvofSystemCommandService;
         this.hvofSystemQueryService = hvofSystemQueryService;
+        this.currentUserProvider = currentUserProvider;
     }
 
     @PostMapping
@@ -189,4 +201,67 @@ public class HvofSystemsController {
                         .map(c -> ControllerResourceFromEntityAssembler.toResourceFromEntity(c, hvofSystemId))
                         .toList()
         );
-    }}
+    }
+
+    @PostMapping("/{hvofSystemId}/controllers/{controllerId}/tags/import")
+    @Operation(summary = "Import the tag catalog of a controller",
+            description = "Adds the tags exported from the controller program as DISCOVERED; tags already in the catalog keep their mapping (US10).",
+            security = @SecurityRequirement(name = "bearerAuth"))
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "200", description = "Catalog imported; returns every tag of the controller", content = @Content(schema = @Schema(implementation = ControllerTagResource.class))),
+            @ApiResponse(responseCode = "400", description = "Invalid input data"),
+            @ApiResponse(responseCode = "404", description = "HVOF system or controller not found")
+    })
+    public ResponseEntity<?> importControllerTags(@PathVariable Long hvofSystemId, @PathVariable Long controllerId,
+                                                  @Valid @RequestBody ImportControllerTagsResource resource,
+                                                  @RequestHeader(value = "Accept-Language", required = false) String acceptLanguage) {
+        var command = ImportControllerTagsCommandFromResourceAssembler.toCommandFromResource(hvofSystemId, controllerId, resource);
+        var result = hvofSystemCommandService.handle(command);
+        return ResponseEntityAssembler.toResponseEntityFromResult(
+                result,
+                tags -> tags.stream().map(t -> ControllerTagResourceFromEntityAssembler.toResourceFromEntity(t, hvofSystemId, controllerId)).toList(),
+                HttpStatus.OK
+        );
+    }
+
+    @GetMapping("/{hvofSystemId}/controllers/{controllerId}/tags")
+    @Operation(summary = "Get the tag catalog of a controller", security = @SecurityRequirement(name = "bearerAuth"))
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "200", description = "Tags retrieved", content = @Content(schema = @Schema(implementation = ControllerTagResource.class))),
+            @ApiResponse(responseCode = "404", description = "HVOF system or controller not found")
+    })
+    public ResponseEntity<?> getControllerTags(@PathVariable Long hvofSystemId, @PathVariable Long controllerId,
+                                               @RequestHeader(value = "Accept-Language", required = false) String acceptLanguage) {
+        var system = hvofSystemQueryService.handle(new GetHvofSystemByIdQuery(hvofSystemId));
+        if (system.isEmpty()) {
+            return ProblemDetailFromApplicationErrorAssembler.toResponseFromApplicationError(ApplicationError.notFound("hvof-system", hvofSystemId.toString()));
+        }
+        if (system.get().controllerById(controllerId).isEmpty()) {
+            return ProblemDetailFromApplicationErrorAssembler.toResponseFromApplicationError(ApplicationError.notFound("controller", controllerId.toString()));
+        }
+        var tags = hvofSystemQueryService.handle(new GetAllControllerTagsByControllerIdQuery(hvofSystemId, controllerId));
+        return ResponseEntity.ok(tags.stream().map(t -> ControllerTagResourceFromEntityAssembler.toResourceFromEntity(t, hvofSystemId, controllerId)).toList());
+    }
+
+    @PatchMapping("/{hvofSystemId}/controllers/{controllerId}/tags/{tagId}/mapping")
+    @Operation(summary = "Confirm the process parameter a controller tag feeds",
+            description = "Sets the role, subsystem, parameter and unit of the tag and records who confirmed it; role OTHER marks it as IGNORED (US11).",
+            security = @SecurityRequirement(name = "bearerAuth"))
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "200", description = "Mapping confirmed", content = @Content(schema = @Schema(implementation = ControllerTagResource.class))),
+            @ApiResponse(responseCode = "400", description = "Invalid role, unknown subsystem or missing parameter/unit for an analog reading"),
+            @ApiResponse(responseCode = "404", description = "HVOF system, controller or tag not found"),
+            @ApiResponse(responseCode = "409", description = "Another tag of the controller already feeds that parameter")
+    })
+    public ResponseEntity<?> confirmTagMapping(@PathVariable Long hvofSystemId, @PathVariable Long controllerId, @PathVariable Long tagId,
+                                               @Valid @RequestBody ConfirmTagMappingResource resource,
+                                               @RequestHeader(value = "Accept-Language", required = false) String acceptLanguage) {
+        var result = hvofSystemCommandService.handle(new ConfirmTagMappingCommand(hvofSystemId, controllerId, tagId, resource.role(), resource.subsystemId(),
+                resource.parameter(), resource.unitSymbol(), currentUserProvider.current().userId()));
+        return ResponseEntityAssembler.toResponseEntityFromResult(
+                result,
+                t -> ControllerTagResourceFromEntityAssembler.toResourceFromEntity(t, hvofSystemId, controllerId),
+                HttpStatus.OK
+        );
+    }
+}

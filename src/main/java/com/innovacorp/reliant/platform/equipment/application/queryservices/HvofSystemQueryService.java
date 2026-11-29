@@ -2,7 +2,9 @@ package com.innovacorp.reliant.platform.equipment.application.queryservices;
 
 import com.innovacorp.reliant.platform.equipment.domain.model.aggregates.HvofSystem;
 import com.innovacorp.reliant.platform.equipment.domain.model.entities.Controller;
+import com.innovacorp.reliant.platform.equipment.domain.model.entities.ControllerTag;
 import com.innovacorp.reliant.platform.equipment.domain.model.entities.HvofSubsystem;
+import com.innovacorp.reliant.platform.equipment.domain.model.queries.GetAllControllerTagsByControllerIdQuery;
 import com.innovacorp.reliant.platform.equipment.domain.model.queries.GetAllControllersByHvofSystemIdQuery;
 import com.innovacorp.reliant.platform.equipment.domain.model.queries.GetAllHvofSubsystemsByHvofSystemIdQuery;
 import com.innovacorp.reliant.platform.equipment.domain.model.queries.GetAllHvofSystemsByOrganizationIdQuery;
@@ -19,4 +21,6 @@ public interface HvofSystemQueryService {
     List<HvofSubsystem> handle(GetAllHvofSubsystemsByHvofSystemIdQuery query);
 
     List<Controller> handle(GetAllControllersByHvofSystemIdQuery query);
+
+    List<ControllerTag> handle(GetAllControllerTagsByControllerIdQuery query);
 }

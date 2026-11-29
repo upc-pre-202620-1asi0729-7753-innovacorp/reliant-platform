@@ -56,4 +56,7 @@ public class ControllerPersistenceEntity extends AuditableAbstractPersistenceEnt
     @Enumerated(EnumType.STRING)
     @Column(name = "protocol", nullable = false, length = 20)
     private List<Protocol> supportedProtocols = new ArrayList<>();
+
+    @OneToMany(mappedBy = "controller", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.EAGER)
+    private List<ControllerTagPersistenceEntity> tags = new ArrayList<>();
 }
