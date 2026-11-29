@@ -13,6 +13,8 @@ import com.innovacorp.reliant.platform.reporting.interfaces.rest.resources.Repor
 import com.innovacorp.reliant.platform.reporting.interfaces.rest.resources.UpdateReportTemplateResource;
 import com.innovacorp.reliant.platform.reporting.interfaces.rest.transform.ReportTemplateCommandsFromResourceAssembler;
 import com.innovacorp.reliant.platform.reporting.interfaces.rest.transform.ReportTemplateResourceFromEntityAssembler;
+import com.innovacorp.reliant.platform.reporting.interfaces.rest.resources.ShareReportTemplateResource;
+import com.innovacorp.reliant.platform.reporting.domain.model.commands.ShareReportTemplateCommand;
 import com.innovacorp.reliant.platform.shared.application.context.CurrentUserProvider;
 import com.innovacorp.reliant.platform.shared.application.result.ApplicationError;
 import com.innovacorp.reliant.platform.shared.domain.model.valueobjects.OrganizationId;
@@ -60,8 +62,10 @@ public class ReportTemplatesController {
         var currentUser = currentUserProvider.current();
         commandService.handle(new SeedDefaultReportTemplatesCommand(currentUser.organizationId(), currentUser.userId()));
         ReportKind kind = reportKind == null || reportKind.isBlank() ? null : ReportKind.fromString(reportKind);
-        var templates = queryService.handle(new GetAllReportTemplatesByOrganizationIdQuery(new OrganizationId(currentUser.organizationId()), kind));
-        return ResponseEntity.ok(templates.stream().map(ReportTemplateResourceFromEntityAssembler::toResourceFromEntity).toList());
+        var templates = queryService.handle(new GetAllReportTemplatesByOrganizationIdQuery(new OrganizationId(currentUser.organizationId()), kind)).stream()
+                .filter(t -> t.isUsableBy(currentUser.userId()))   // US61: private and shared templates are listed only for the users allowed to use them
+                .toList();
+        return ResponseEntity.ok(templates.stream().map(t -> ReportTemplateResourceFromEntityAssembler.toResourceFromEntity(t, currentUser.userId())).toList());
     }
 
     @GetMapping("/{reportTemplateId}")
@@ -120,5 +124,22 @@ public class ReportTemplatesController {
                                                         @RequestHeader(value = "Accept-Language", required = false) String acceptLanguage) {
         var result = commandService.handle(new ChangeReportTemplateStatusCommand(reportTemplateId, resource.status()));
         return ResponseEntityAssembler.toResponseEntityFromResult(result, ReportTemplateResourceFromEntityAssembler::toResourceFromEntity, HttpStatus.OK);
+    }
+
+    @PatchMapping("/{reportTemplateId}/sharing")
+    @Operation(summary = "Change who can use a report template",
+            description = "PRIVATE (owner only), ORGANIZATION (everybody in the organization) or SHARED with specific users (US61). Only the owner can change it; "
+                    + "users of other organizations get 404.",
+            security = @SecurityRequirement(name = "bearerAuth"))
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "200", description = "Visibility changed", content = @Content(schema = @Schema(implementation = ReportTemplateResource.class))),
+            @ApiResponse(responseCode = "403", description = "Not the owner of the template"),
+            @ApiResponse(responseCode = "404", description = "Template not found")
+    })
+    public ResponseEntity<?> shareReportTemplate(@PathVariable Long reportTemplateId, @Valid @RequestBody ShareReportTemplateResource resource,
+                                                 @RequestHeader(value = "Accept-Language", required = false) String acceptLanguage) {
+        var result = commandService.handle(new ShareReportTemplateCommand(reportTemplateId, resource.visibility(), resource.sharedWithUserIds()));
+        var viewerUserId = currentUserProvider.current().userId();
+        return ResponseEntityAssembler.toResponseEntityFromResult(result, t -> ReportTemplateResourceFromEntityAssembler.toResourceFromEntity(t, viewerUserId), HttpStatus.OK);
     }
 }
