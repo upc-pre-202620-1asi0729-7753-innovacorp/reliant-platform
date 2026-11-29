@@ -9,11 +9,12 @@ public class RecuperationIdPersistenceConverter implements AttributeConverter<Re
 
     @Override
     public Long convertToDatabaseColumn(RecuperationId attribute) {
-        return attribute == null ? null : attribute.recuperationId();
+        // UNASSIGNED sessions have no recuperation; the column is NOT NULL in deployed databases, so 0 is the "none" sentinel.
+        return attribute == null ? 0L : attribute.recuperationId();
     }
 
     @Override
     public RecuperationId convertToEntityAttribute(Long dbData) {
-        return dbData == null ? null : new RecuperationId(dbData);
+        return dbData == null || dbData == 0L ? null : new RecuperationId(dbData);
     }
 }

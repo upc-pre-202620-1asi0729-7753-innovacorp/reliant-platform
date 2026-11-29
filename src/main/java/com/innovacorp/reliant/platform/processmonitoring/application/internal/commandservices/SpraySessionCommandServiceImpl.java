@@ -9,6 +9,7 @@ import com.innovacorp.reliant.platform.processmonitoring.domain.model.entities.P
 import com.innovacorp.reliant.platform.processmonitoring.domain.model.entities.SprayPass;
 import com.innovacorp.reliant.platform.processmonitoring.domain.model.valueobjects.HvofSystemId;
 import com.innovacorp.reliant.platform.processmonitoring.domain.model.valueobjects.RecuperationId;
+import com.innovacorp.reliant.platform.processmonitoring.domain.model.valueobjects.RoleParameter;
 import com.innovacorp.reliant.platform.processmonitoring.domain.repositories.ProcessReadingRepository;
 import com.innovacorp.reliant.platform.processmonitoring.domain.repositories.SpraySessionRepository;
 import com.innovacorp.reliant.platform.shared.application.context.CurrentUser;
@@ -55,6 +56,10 @@ public class SpraySessionCommandServiceImpl implements SpraySessionCommandServic
         if (recuperationOrganizationId == 0L || !recuperationOrganizationId.equals(currentUser.organizationId())) {
             return Result.failure(ApplicationError.notFound("recuperation", String.valueOf(command.recuperationId())));
         }
+        var systemStatus = externalEquipmentService.fetchHvofSystemStatus(command.hvofSystemId());
+        if (!"ACTIVE".equals(systemStatus)) {
+            return Result.failure(ApplicationError.businessRuleViolation("hvof-system-status", "The HVOF system is " + systemStatus + "; sessions can only start on an ACTIVE system"));
+        }
         var bands = externalEquipmentService.fetchActiveRecipeBands(command.hvofSystemId(), command.recipeNumber());
         if (bands.isEmpty()) {
             return Result.failure(ApplicationError.businessRuleViolation("active-recipe", "Recipe " + command.recipeNumber() + " is not ACTIVE for this HVOF system"));
@@ -64,6 +69,13 @@ public class SpraySessionCommandServiceImpl implements SpraySessionCommandServic
                     new RecuperationId(command.recuperationId()), currentUser.userId(), command.recipeNumber(), command.timeZone(), bands);
             // Saving publishes SpraySessionStartedEvent; Traceability links the session to the recuperation by reacting to it.
             var saved = sessionRepository.save(session);
+            // US56: warn when the recipe does not apply to the component type of the recuperation (the warning travels as an event).
+            var componentType = externalTraceabilityService.fetchRecuperationComponentType(command.recuperationId());
+            var applicableTypes = externalEquipmentService.fetchActiveRecipeApplicableComponentTypes(command.hvofSystemId(), command.recipeNumber());
+            if (!componentType.isBlank() && !applicableTypes.isEmpty() && applicableTypes.stream().noneMatch(t -> t.equalsIgnoreCase(componentType))) {
+                saved.flagRecipeNotApplicable();
+                saved = sessionRepository.save(saved);
+            }
             return Result.success(saved);
         } catch (IllegalArgumentException e) {
             return Result.failure(ApplicationError.validationError("SpraySession", e.getMessage()));
@@ -85,16 +97,52 @@ public class SpraySessionCommandServiceImpl implements SpraySessionCommandServic
     @Override
     @Transactional
     public Result<List<ProcessReading>, ApplicationError> handle(IngestProcessReadingsCommand command) {
-        var owned = ownedActiveSession(command.spraySessionId());
+        var owned = ownedSession(command.spraySessionId());
         if (owned.isFailure()) return Result.failure(((Result.Failure<SpraySession, ApplicationError>) owned).error());
         var session = ((Result.Success<SpraySession, ApplicationError>) owned).value();
+        if (!session.acceptsReadings()) {
+            return Result.failure(ApplicationError.businessRuleViolation("session-status", "The spray session is not active"));
+        }
+        return ingestInto(session, command.readings());
+    }
+
+    @Override
+    @Transactional
+    public Result<List<ProcessReading>, ApplicationError> handle(IngestTelemetryCommand command) {
+        var currentUser = currentUserProvider.current();
+        var systemOrganizationId = externalEquipmentService.fetchHvofSystemOrganizationId(command.hvofSystemId());
+        if (systemOrganizationId == 0L) {
+            return Result.failure(ApplicationError.notFound("hvof-system", String.valueOf(command.hvofSystemId())));
+        }
+        if (!systemOrganizationId.equals(currentUser.organizationId())) {
+            return Result.failure(forbidden("The HVOF system belongs to another organization"));
+        }
+        var session = sessionRepository.findOpenByHvofSystemId(new HvofSystemId(command.hvofSystemId()))
+                .orElseGet(() -> sessionRepository.save(SpraySession.unassigned(new OrganizationId(currentUser.organizationId()),
+                        new HvofSystemId(command.hvofSystemId()), currentUser.userId(), command.timeZone())));
+        return ingestInto(session, command.readings());
+    }
+
+    /**
+     * Shared ingestion: role parameters are interpreted (RECIPE_NUMBER verifies the recipe, SPRAY_ACTIVE delimits passes),
+     * the rest are classified against the frozen bands, and the derived parameters of the recipe are computed from the batch.
+     */
+    private Result<List<ProcessReading>, ApplicationError> ingestInto(SpraySession session, List<IngestProcessReadingsCommand.ReadingItem> items) {
         try {
-            var readings = command.readings().stream()
-                    .map(r -> session.classify(r.epochMillis(), r.plcClockOffsetMillis() == null ? 0L : r.plcClockOffsetMillis(), r.tagPath(), r.parameter(),
-                            r.subsystemId(), r.partId(), r.value()))
-                    .toList();
+            var readings = new java.util.ArrayList<ProcessReading>();
+            for (var r : items) {
+                if (RoleParameter.RECIPE_NUMBER.equals(r.parameter())) {
+                    session.verifyControllerRecipe((int) Math.round(r.value()));
+                } else if (RoleParameter.SPRAY_ACTIVE.equals(r.parameter())) {
+                    session.trackSprayFlag(r.value() >= 0.5, java.time.Instant.ofEpochMilli(r.epochMillis()));
+                } else {
+                    readings.add(session.classify(r.epochMillis(), r.plcClockOffsetMillis() == null ? 0L : r.plcClockOffsetMillis(), r.tagPath(), r.parameter(),
+                            r.subsystemId(), r.partId(), r.value()));
+                }
+            }
+            readings.addAll(deriveFromBatch(session, readings));
             var saved = readingRepository.saveAll(readings);
-            sessionRepository.save(session);   // publishes OutOfBandReadingDetectedEvent(s) registered by classify()
+            sessionRepository.save(session);   // publishes the events registered while classifying and verifying
             return Result.success(saved);
         } catch (IllegalStateException e) {
             return Result.failure(ApplicationError.businessRuleViolation("session-status", e.getMessage()));
@@ -102,6 +150,54 @@ public class SpraySessionCommandServiceImpl implements SpraySessionCommandServic
             return Result.failure(ApplicationError.validationError("ProcessReading", e.getMessage()));
         } catch (Exception e) {
             return Result.failure(ApplicationError.unexpected("Readings ingestion", e.getMessage()));
+        }
+    }
+
+    /** US55: for each derived parameter of the ACTIVE recipe whose two operands are in the batch, records the computed value as a derived reading. */
+    private List<ProcessReading> deriveFromBatch(SpraySession session, List<ProcessReading> batch) {
+        if (!session.isActive() || batch.isEmpty()) return List.of();
+        var derived = new java.util.ArrayList<ProcessReading>();
+        for (var spec : externalEquipmentService.fetchActiveRecipeDerivedParameters(session.getHvofSystemIdValue(), session.getRecipeNumber())) {
+            var left = latestValue(batch, spec.leftParameter());
+            var right = latestValue(batch, spec.rightParameter());
+            if (left.isEmpty() || right.isEmpty()) continue;
+            var value = spec.evaluate(left.get().getValue(), right.get().getValue());
+            if (Double.isNaN(value) || Double.isInfinite(value)) continue;
+            var epoch = Math.max(left.get().getEpochMillis(), right.get().getEpochMillis());
+            derived.add(session.derive(epoch, spec.name(), value, spec.unitSymbol()));
+        }
+        return derived;
+    }
+
+    private static Optional<ProcessReading> latestValue(List<ProcessReading> batch, String parameter) {
+        return batch.stream().filter(r -> r.getParameter().equals(parameter)).max(java.util.Comparator.comparingLong(ProcessReading::getEpochMillis));
+    }
+
+    @Override
+    @Transactional
+    public Result<SpraySession, ApplicationError> handle(AssignSpraySessionCommand command) {
+        var currentUser = currentUserProvider.current();
+        var owned = ownedSession(command.spraySessionId());
+        if (owned.isFailure()) return owned;
+        var session = ((Result.Success<SpraySession, ApplicationError>) owned).value();
+        var recuperationOrganizationId = externalTraceabilityService.fetchRecuperationSupplierOrganizationId(command.recuperationId());
+        if (recuperationOrganizationId == 0L || !recuperationOrganizationId.equals(currentUser.organizationId())) {
+            return Result.failure(ApplicationError.notFound("recuperation", String.valueOf(command.recuperationId())));
+        }
+        var bands = externalEquipmentService.fetchActiveRecipeBands(session.getHvofSystemIdValue(), command.recipeNumber());
+        if (bands.isEmpty()) {
+            return Result.failure(ApplicationError.businessRuleViolation("active-recipe", "Recipe " + command.recipeNumber() + " is not ACTIVE for this HVOF system"));
+        }
+        try {
+            session.assign(new RecuperationId(command.recuperationId()), command.recipeNumber(), bands);
+            // Saving publishes SpraySessionStartedEvent, so Traceability links the session exactly as for an operator-started one.
+            return Result.success(sessionRepository.save(session));
+        } catch (IllegalStateException e) {
+            return Result.failure(ApplicationError.businessRuleViolation("session-status", e.getMessage()));
+        } catch (IllegalArgumentException e) {
+            return Result.failure(ApplicationError.validationError("SpraySession", e.getMessage()));
+        } catch (Exception e) {
+            return Result.failure(ApplicationError.unexpected("Spray session assignment", e.getMessage()));
         }
     }
 

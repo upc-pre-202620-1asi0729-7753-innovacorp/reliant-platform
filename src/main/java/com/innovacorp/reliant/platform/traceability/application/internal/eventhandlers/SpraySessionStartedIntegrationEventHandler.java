@@ -28,6 +28,7 @@ public class SpraySessionStartedIntegrationEventHandler {
 
     @EventListener
     public void on(SpraySessionStartedIntegrationEvent event) {
+        if (event.recuperationId() == null) return;   // UNASSIGNED sessions have no recuperation yet
         var result = recuperationCommandService.handle(new LinkSessionToRecuperationCommand(event.recuperationId(), event.spraySessionId()));
         if (result instanceof Result.Failure(var error)) {
             LOGGER.warn("Failed to link spray session {} to recuperation {}: {}", event.spraySessionId(), event.recuperationId(), error.message());

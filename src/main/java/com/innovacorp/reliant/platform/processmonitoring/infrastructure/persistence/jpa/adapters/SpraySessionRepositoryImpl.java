@@ -1,7 +1,9 @@
 package com.innovacorp.reliant.platform.processmonitoring.infrastructure.persistence.jpa.adapters;
 
 import com.innovacorp.reliant.platform.processmonitoring.domain.model.aggregates.SpraySession;
+import com.innovacorp.reliant.platform.processmonitoring.domain.model.valueobjects.HvofSystemId;
 import com.innovacorp.reliant.platform.processmonitoring.domain.model.valueobjects.RecuperationId;
+import com.innovacorp.reliant.platform.processmonitoring.domain.model.valueobjects.SpraySessionStatus;
 import com.innovacorp.reliant.platform.processmonitoring.domain.repositories.SpraySessionRepository;
 import com.innovacorp.reliant.platform.processmonitoring.infrastructure.persistence.jpa.assemblers.SpraySessionPersistenceAssembler;
 import com.innovacorp.reliant.platform.processmonitoring.infrastructure.persistence.jpa.repositories.SpraySessionPersistenceRepository;
@@ -49,5 +51,16 @@ public class SpraySessionRepositoryImpl implements SpraySessionRepository {
     @Override
     public List<SpraySession> findAllByRecuperationId(RecuperationId recuperationId) {
         return persistenceRepository.findAllByRecuperationId(recuperationId).stream().map(SpraySessionPersistenceAssembler::toDomainFromPersistence).toList();
+    }
+
+    @Override
+    public List<SpraySession> findAllByHvofSystemId(HvofSystemId hvofSystemId) {
+        return persistenceRepository.findAllByHvofSystemId(hvofSystemId).stream().map(SpraySessionPersistenceAssembler::toDomainFromPersistence).toList();
+    }
+
+    @Override
+    public Optional<SpraySession> findOpenByHvofSystemId(HvofSystemId hvofSystemId) {
+        return persistenceRepository.findAllByHvofSystemIdAndStatusIn(hvofSystemId, List.of(SpraySessionStatus.ACTIVE, SpraySessionStatus.UNASSIGNED)).stream()
+                .findFirst().map(SpraySessionPersistenceAssembler::toDomainFromPersistence);
     }
 }

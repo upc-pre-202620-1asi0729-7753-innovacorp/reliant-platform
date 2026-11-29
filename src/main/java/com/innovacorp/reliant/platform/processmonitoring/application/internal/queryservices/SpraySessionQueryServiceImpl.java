@@ -39,6 +39,14 @@ public class SpraySessionQueryServiceImpl implements SpraySessionQueryService {
     }
 
     @Override
+    public List<SpraySession> handle(GetAllSpraySessionsByHvofSystemIdQuery query) {
+        return sessionRepository.findAllByHvofSystemId(query.hvofSystemId()).stream()
+                .filter(s -> query.from() == null || !s.getStartedAt().isBefore(query.from()))
+                .filter(s -> query.to() == null || !s.getStartedAt().isAfter(query.to()))
+                .toList();
+    }
+
+    @Override
     public List<ProcessReading> handle(GetReadingsBySpraySessionIdQuery query) {
         return query.band() == null
                 ? readingRepository.findAllBySpraySessionId(query.spraySessionId())

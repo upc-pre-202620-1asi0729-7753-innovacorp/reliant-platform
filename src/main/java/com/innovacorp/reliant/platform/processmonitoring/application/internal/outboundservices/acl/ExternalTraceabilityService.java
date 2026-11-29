@@ -18,4 +18,9 @@ public class ExternalTraceabilityService {
     public Long fetchRecuperationSupplierOrganizationId(Long recuperationId) {
         return traceabilityContextFacade.fetchRecuperationSupplierOrganizationId(recuperationId);
     }
+
+    /** @return the component type (ROD, CYLINDER, ...) of the recuperation's component, or an empty string. */
+    public String fetchRecuperationComponentType(Long recuperationId) {
+        return traceabilityContextFacade.fetchRecuperationComponentType(recuperationId);
+    }
 }
