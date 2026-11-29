@@ -3,6 +3,7 @@ package com.innovacorp.reliant.platform.equipment.infrastructure.persistence.jpa
 import com.innovacorp.reliant.platform.equipment.domain.model.valueobjects.HvofSystemId;
 import com.innovacorp.reliant.platform.equipment.domain.model.valueobjects.RecipeStatus;
 import com.innovacorp.reliant.platform.equipment.infrastructure.persistence.jpa.converters.HvofSystemIdPersistenceConverter;
+import com.innovacorp.reliant.platform.equipment.infrastructure.persistence.jpa.embeddables.DerivedParameterPersistenceEmbeddable;
 import com.innovacorp.reliant.platform.equipment.infrastructure.persistence.jpa.embeddables.RecipeApplicabilityPersistenceEmbeddable;
 import com.innovacorp.reliant.platform.shared.infrastructure.persistence.jpa.entities.AuditableAbstractPersistenceEntity;
 import jakarta.persistence.*;
@@ -43,4 +44,8 @@ public class RecipePersistenceEntity extends AuditableAbstractPersistenceEntity 
 
     @OneToMany(mappedBy = "recipe", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.EAGER)
     private List<RecipeParameterPersistenceEntity> parameters = new ArrayList<>();
+
+    @ElementCollection(fetch = FetchType.EAGER)
+    @CollectionTable(name = "recipe_derived_parameters", joinColumns = @JoinColumn(name = "recipe_id"))
+    private List<DerivedParameterPersistenceEmbeddable> derivedParameters = new ArrayList<>();
 }

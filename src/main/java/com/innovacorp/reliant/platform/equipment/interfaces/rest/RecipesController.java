@@ -2,7 +2,9 @@ package com.innovacorp.reliant.platform.equipment.interfaces.rest;
 
 import com.innovacorp.reliant.platform.equipment.application.commandservices.RecipeCommandService;
 import com.innovacorp.reliant.platform.equipment.application.queryservices.RecipeQueryService;
+import com.innovacorp.reliant.platform.equipment.domain.model.commands.DefineRecipeDerivedParametersCommand;
 import com.innovacorp.reliant.platform.equipment.domain.model.commands.PublishRecipeCommand;
+import com.innovacorp.reliant.platform.equipment.interfaces.rest.resources.DefineDerivedParametersResource;
 import com.innovacorp.reliant.platform.equipment.domain.model.queries.GetAllRecipesByHvofSystemIdQuery;
 import com.innovacorp.reliant.platform.equipment.domain.model.queries.GetRecipeByIdQuery;
 import com.innovacorp.reliant.platform.equipment.domain.model.valueobjects.HvofSystemId;
@@ -147,5 +149,27 @@ public class RecipesController {
                 RecipeResourceFromEntityAssembler::toResourceFromEntity,
                 HttpStatus.OK
         );
+    }
+
+    @PutMapping("/{recipeId}/derived-parameters")
+    @Operation(security = @SecurityRequirement(name = "bearerAuth"),
+            summary = "Define the derived parameters of a draft recipe",
+            description = "Replaces the list (US55). Each derived parameter combines two measured parameters of the recipe with +, -, * or /."
+    )
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "200", description = "Derived parameters defined", content = @Content(schema = @Schema(implementation = RecipeResource.class))),
+            @ApiResponse(responseCode = "400", description = "Unknown operand, duplicate name or invalid operator"),
+            @ApiResponse(responseCode = "404", description = "Recipe not found"),
+            @ApiResponse(responseCode = "422", description = "Recipe is not a draft")
+    })
+    public ResponseEntity<?> defineDerivedParameters(
+            @PathVariable Long recipeId,
+            @Valid @RequestBody DefineDerivedParametersResource resource,
+            @RequestHeader(value = "Accept-Language", required = false) String acceptLanguage) {
+        var items = resource.derivedParameters().stream()
+                .map(d -> new DefineRecipeDerivedParametersCommand.DerivedParameterItem(d.name(), d.leftParameter(), d.operator(), d.rightParameter(), d.unitSymbol()))
+                .toList();
+        var result = recipeCommandService.handle(new DefineRecipeDerivedParametersCommand(recipeId, items));
+        return ResponseEntityAssembler.toResponseEntityFromResult(result, RecipeResourceFromEntityAssembler::toResourceFromEntity, HttpStatus.OK);
     }
 }
